@@ -4,7 +4,7 @@ This is an upload package, **not a published DeWEB website**. A live TapeOut con
 
 ## Build
 
-Run `npm run build:deweb`. The uploader should receive only `deweb/dist/index.html`. The adjacent manifest and this README are operator documentation, not website files.
+Run `npm run build:deweb`. The uploader should receive only `deweb/dist/index.html`. A ready-to-upload `deweb/khasi-deweb.zip` is also provided; it contains only `index.html` at the ZIP root. Recreate the ZIP whenever the DeWEB build changes, and compare the entry SHA-256 against the manifest before uploading. The adjacent manifest and this README are operator documentation, not website files.
 
 To preconfigure a confirmed deployment, run `KHASI_TESTNET_CONTRACT=0x... npm run build:deweb` with the actual Khasi contract address on X Layer Testnet. This validates address syntax; the browser checks the deployed runtime bytecode before use. The default build uses the verified contract in `deployments/xlayer-testnet.json`. Users may still attach a matching Khasi testnet contract in Setup.
 
