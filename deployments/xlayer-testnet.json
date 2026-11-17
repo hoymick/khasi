@@ -1,0 +1,12 @@
+{
+  "chainId": 1952,
+  "contract": "0x662FafAd87F315868C7f0fc4476d570CBa4b97Bb",
+  "deployer": "0x6e0154Bb77480E937cC7d01FdE8Ea9988418CA0C",
+  "verifiedAt": "2026-11-17T13:40:43.646Z",
+  "runtimeKeccak256": "0xceb0d815589b27696ed5aa56af8ee99beb46e1e9b3e5766da1d5282b335313ee",
+  "deployerTestTokenBalance": "0",
+  "campaignCount": "0",
+  "deployerTransactionCount": 1,
+  "rewardFlow": "verification-in-progress",
+  "tapeoutPublication": "not-published"
+}
