@@ -1,0 +1,20 @@
+{
+  "verifiedAt": "2026-11-17T14:56:26.921Z",
+  "chainId": 1952,
+  "contract": "0x662FafAd87F315868C7f0fc4476d570CBa4b97Bb",
+  "campaignId": "0",
+  "title": "Khasi Testnet Welcome",
+  "fundingTransaction": "0xb64b8066e29f2bf824b8c453df40bcf3cdc3ce5a33c9cfad0ede90fd9b076477",
+  "claimTransaction": "0x18e6b47100cd330cef101c99fa7cb3999b7a43f03cd9d79e7624daa93ecfa6bc",
+  "fundedTokens": "100",
+  "tokensPerClaim": "5",
+  "claimLimit": 20,
+  "claimsObserved": 1,
+  "claimant": "0x6e0154Bb77480E937cC7d01FdE8Ea9988418CA0C",
+  "claimantAlsoCreator": true,
+  "claimantBalance": "905.0",
+  "reservedTokens": "95.0",
+  "duplicateClaimBlocked": true,
+  "secondWalletVerification": "outstanding",
+  "tapeoutPublication": "not-published"
+}
