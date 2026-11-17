@@ -1,5 +1,5 @@
 {
-  "verifiedAt": "2026-11-17T14:56:26.921Z",
+  "verifiedAt": "2026-11-17T15:30:47.639Z",
   "chainId": 1952,
   "contract": "0x662FafAd87F315868C7f0fc4476d570CBa4b97Bb",
   "campaignId": "0",
@@ -9,12 +9,16 @@
   "fundedTokens": "100",
   "tokensPerClaim": "5",
   "claimLimit": 20,
-  "claimsObserved": 1,
+  "claimsObserved": 2,
   "claimant": "0x6e0154Bb77480E937cC7d01FdE8Ea9988418CA0C",
   "claimantAlsoCreator": true,
   "claimantBalance": "905.0",
-  "reservedTokens": "95.0",
+  "reservedTokens": "90.0",
   "duplicateClaimBlocked": true,
-  "secondWalletVerification": "outstanding",
+  "secondWalletVerification": "verified",
+  "secondWallet": "0x79dc01646AAB3da363Bf9b42B9d4cDB710693a62",
+  "secondClaimTransaction": "0xc33d32e97985a575ae2d8affeb92bf2e4dfa6284e3a7a006674348434e8f2e17",
+  "secondWalletBalance": "5.0",
+  "secondWalletDuplicateClaimBlocked": true,
   "tapeoutPublication": "not-published"
 }

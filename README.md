@@ -23,7 +23,7 @@ For a separate deployment, use Deploy new testnet contract in setup, approve in 
 
 Live X Layer Testnet contract: `0x662FafAd87F315868C7f0fc4476d570CBa4b97Bb` (chain 1952), deployed 2026-11-17 from `0x6e0154Bb77480E937cC7d01FdE8Ea9988418CA0C`. Runtime code independently matches the compiled artifact. The public Worker’s `/api/config` returns this address. Details: `deployments/xlayer-testnet.json`.
 
-Deployment and a successful 1,000 tKHASI faucet mint are verified. Campaign #0 has been funded with 100 tKHASI (20 claims of 5), and one 5 tKHASI claim is verified. The creator wallet was also the first claimant; second-wallet verification is still outstanding. Never use real mainnet funds.
+Deployment and a successful 1,000 tKHASI faucet mint are verified. Campaign #0 has been funded with 100 tKHASI (20 claims of 5), and two 5 tKHASI claims from distinct wallets are verified. The second wallet, `0x79dc01646AAB3da363Bf9b42B9d4cDB710693a62`, received 5 tKHASI. Duplicate claims are rejected for both wallets. Never use real mainnet funds.
 
 ## Registration activation
 Cloudflare D1: `khasi-auth` (`fbe9ea15-f570-4bc8-9fd3-711da5c4b153`), binding `AUTH_DB`. Schema: `migrations/0001_auth.sql`.
@@ -56,7 +56,7 @@ UI checked for home, private gift form, totals, profile and testnet setup. No in
 ## Live campaign verification
 `deployments/xlayer-testnet-smoke.json` records the funding and claim transaction hashes, observed balances and remaining integration checks. `scripts/verify-live.mjs` verifies the chain, deployed bytecode, successful receipts and events, claim state and duplicate-claim rejection using a read-only call. Run `npm run verify:live`; add `-- --record` to refresh the observation file. No key or wallet signature is used.
 
-The original `deployments/xlayer-testnet.json` balances are deployment-time observations, not current balances. The latest verification observed 905 tKHASI in the creator/claimant wallet and 95 tKHASI reserved in the escrow. Claim counts and balances may change as more wallets participate.
+The original `deployments/xlayer-testnet.json` balances are deployment-time observations, not current balances. The latest verification observed 905 tKHASI in the creator/claimant wallet and 90 tKHASI reserved in the escrow and 5 tKHASI in the second wallet. Claim counts and balances may change as more wallets participate.
 
 ## TapeOut / DeWEB
 `npm run build:deweb` embeds the verified testnet contract address and prepares a self-contained frontend at `deweb/dist/index.html`, with embedded fonts, CSS and JavaScript. `deweb/upload-manifest.json` records its size, SHA-256 and upload chunk count. See `deweb/README.md` for publication and verification steps.
