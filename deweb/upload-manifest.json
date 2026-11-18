@@ -10,10 +10,10 @@
     {
       "path": "index.html",
       "contentType": "text/html;charset=utf-8",
-      "bytes": 403664,
-      "sha256": "0xe3d8b8110100ec1332e144f62cc29de17b923bec8c180fd68678bf831113b6b5",
+      "bytes": 413479,
+      "sha256": "0x77a1cc30ffa7ad54ded54fc7f8c1555e763016447bdebe5b9796b107f62720e7",
       "chunkSize": 24000,
-      "chunkCount": 17
+      "chunkCount": 18
     }
   ],
   "externalData": [
