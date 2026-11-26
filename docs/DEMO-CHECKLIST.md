@@ -1,18 +1,25 @@
-# KHASI — judge demo checklist
+# Khasi judge demo and submission
 
-Live app: https://khasi.hoymick240.workers.dev/
+- [Official submission form](https://forms.gle/EoDNbxQ65dev1wFd9)
+- [Khasi app](https://khasi.hoymick240.workers.dev/)
+- [TapeOut ownership lookup](https://khasi.hoymick240.workers.dev/#tapeout)
+- [Verified campaign #0](https://khasi.hoymick240.workers.dev/#claim=0x662FafAd87F315868C7f0fc4476d570CBa4b97Bb:0)
+- [Product, market, revenue model and protocol details](SUBMISSION.md)
 
-## Three-minute demo
-- 0:00–0:30: Explain crypto gifts and community rewards; show homepage and X Layer testnet label.
-- 0:30–1:15: Connect a wallet, switch to chain 1952, obtain test OKB and mint tKHASI if eligible. Create and fund a reward; show the transaction and share link.
-- 1:15–2:00: Open the claim link with a second wallet, claim, then demonstrate duplicate prevention. If live signing is unavailable, show the recorded receipts in deployments/xlayer-testnet-smoke.json and label them as prior evidence.
-- 2:00–2:40: Open https://khasi.hoymick240.workers.dev/#tapeout and look up processor 0, circuit 1. Show the actual processor, owner and pinned block. Explain that this public example is not owned by Khasi. Demonstrate mismatch honestly if using a non-owner wallet.
-- 2:40–3:00: Explain target communities, recurring rewards and proposed freemium model. State testnet-only rewards and optional account features.
+## Elevator pitch
 
-## Before submitting
-- [ ] Run npm ci, npm run compile, npm run build, npm test, npm run check, npm run verify:live in an authorized development environment.
-- [ ] Verify hosted endpoint /api/tapeout?processor=0&circuit=1 and wallet reconnect/faucet/claim flows on the deployed site.
-- [ ] Record demo; grant judges repository access if required. Keep secrets and private keys out of the recording.
-- [ ] Verify current organizer requirements and submit the live link, demo and docs/SUBMISSION.md.
+Khasi lets creators and community teams fund crypto gifts and rewards and share them with a claim link. Khasi reads TapeOut circuit ownership from X Layer mainnet so recipients can verify that a creator owns an attached circuit. The live reward flow uses X Layer Testnet. Individual gifts are free in the proposed model, with paid branding, reporting and bulk campaign tools planned for teams that reward contributors regularly.
 
-Known gaps: email sender setup, actual circuit-owner funded campaign demonstration, independent security audit. DeWEB publication is not claimed. No new mainnet spending is necessary for the read-only TapeOut demonstration. Historical evidence is not a fresh test result.
+## Release verification
+
+- [x] Clean dependency installation, contract compilation, production build, syntax checks and 61 automated tests.
+- [x] Deployed the release to the existing Cloudflare Worker, active version `42c566e7`.
+- [x] Confirmed the hosted app shows email-code registration and that X and Discord sign-in routes return 404. Live email delivery requires a verified sender domain and `EMAIL_FROM`.
+- [x] Rechecked campaign funding, two distinct claims and duplicate-claim rejection against live X Layer Testnet. See [the receipt record](../deployments/xlayer-testnet-smoke.json).
+- [x] Ran the public TapeOut lookup from the deployed app using processor 0 and circuit 1. The result displayed the processor contract, circuit owner and pinned mainnet block.
+
+## Submit the entry
+
+The form requires a full name, nationality, project name, 256×256 logo under 10 MB, Telegram handle, project X account, team email, team size, team background, elevator pitch, GitHub URL and a demo video URL. It also accepts the app URL. Upload the logo and use a video URL accessible to judges. The video must be at most three minutes. Provide judge access to the private repository through the organizer's requested process.
+
+For the demo, show the reward creation form, the recorded testnet campaign and receipts, and the live TapeOut ownership lookup. Identify processor 0 / circuit 1 as a public example. The recorded reward campaign has no attached circuit. A live campaign funded by the actual holder of an attached circuit remains unverified. The DeWEB package is prepared for upload. Cloudflare is the live access link.
