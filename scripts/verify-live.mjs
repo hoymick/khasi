@@ -17,8 +17,8 @@ const secondWallet='0x79dc01646AAB3da363Bf9b42B9d4cDB710693a62';
 const secondClaimHash='0xc33d32e97985a575ae2d8affeb92bf2e4dfa6284e3a7a006674348434e8f2e17';
 const assert=(ok,message)=>{if(!ok)throw Error(message)};
 try{
- const [network,code,funding,claim,c,balance,reserved]=await Promise.all([rpc.getNetwork(),rpc.getCode(deployment.contract),rpc.getTransactionReceipt(fundingHash),rpc.getTransactionReceipt(claimHash),k.getCampaign(0),k.balanceOf(deployment.deployer),k.reservedTokens()]);
- assert(network.chainId===1952n,'Unexpected network');
+ const [network,code,funding,claim,c,balance,reserved]=await Promise.all([rpc.send('eth_chainId',[]),rpc.getCode(deployment.contract),rpc.getTransactionReceipt(fundingHash),rpc.getTransactionReceipt(claimHash),k.getCampaign(0),k.balanceOf(deployment.deployer),k.reservedTokens()]);
+ assert(BigInt(network)===1952n,'Unexpected network');
  assert(keccak256(code)===deployment.runtimeKeccak256,'Deployed bytecode does not match');
  for(const receipt of [funding,claim])assert(receipt?.status===1&&receipt.to?.toLowerCase()===deployment.contract.toLowerCase(),'Missing or unsuccessful campaign transaction');
  const events=receipt=>receipt.logs.filter(l=>l.address.toLowerCase()===deployment.contract.toLowerCase()).flatMap(l=>{try{return[k.interface.parseLog(l)]}catch{return[]}});

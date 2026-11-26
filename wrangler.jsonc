@@ -17,7 +17,6 @@
     }
   ],
   "vars": {
-    "DISCORD_CLIENT_ID": "1571959024084197416",
     "KHASI_CONTRACT": "0x662FafAd87F315868C7f0fc4476d570CBa4b97Bb"
   }
 }

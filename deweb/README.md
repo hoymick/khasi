@@ -30,7 +30,7 @@ Khasi's reward contract deliberately rejects mainnet deployment and transactions
 
 ## External dependencies and account behavior
 
-The page is self-contained, but it is **not fully independent of external services**: reward reads use `https://testrpc.xlayer.tech/terigon`. Faucets and explorers open externally. Optional social/email settings open the hosted Khasi app in a separate tab. No authentication API or login cookie is shared across origins. Wallet-only rewards do not require hosted registration.
+The page is self-contained, but it is **not fully independent of external services**: reward reads use `https://testrpc.xlayer.tech/terigon` and TapeOut circuit reads use `https://rpc.xlayer.tech`. Faucets and explorers open externally. Optional email registration open the hosted Khasi app in a separate tab. No authentication API or login cookie is shared across origins. Wallet-only rewards do not require hosted registration.
 
 DeWEB preview sandboxes may not provide a wallet or persistent storage. Transaction testing must use a supported gateway with an independent origin. Do not add an iframe wallet bridge or bypass the viewer's restrictions.
 

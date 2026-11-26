@@ -10,14 +10,15 @@
     {
       "path": "index.html",
       "contentType": "text/html;charset=utf-8",
-      "bytes": 413479,
-      "sha256": "0x77a1cc30ffa7ad54ded54fc7f8c1555e763016447bdebe5b9796b107f62720e7",
+      "bytes": 413899,
+      "sha256": "0xf8697a405bb96e6195c805c77578a82e9755dc06e3f663d6fbf5d61889cf2699",
       "chunkSize": 24000,
       "chunkCount": 18
     }
   ],
   "externalData": [
-    "https://testrpc.xlayer.tech/terigon"
+    "https://testrpc.xlayer.tech/terigon",
+    "https://rpc.xlayer.tech"
   ],
   "externalNavigation": [
     "https://khasi.hoymick240.workers.dev/#profile",
