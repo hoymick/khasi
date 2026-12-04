@@ -21,3 +21,5 @@ h2,h3,.section-head h2,.bottom-cta h2,.page h1{letter-spacing:-.5px;font-weight:
 @media(max-width:380px){.hero h1{font-size:54px}.hero .buttons{flex-wrap:wrap}.hero .btn{gap:18px}.micro{flex-wrap:wrap}}
 
 .tapeout-result{padding:25px;border:1px solid var(--border);border-radius:12px;background:var(--panel,#111);margin:18px 0}.tapeout-result h3{font-family:var(--display);font-weight:400;font-size:25px;margin:0 0 12px}.tapeout-result p{color:#aaa;font-size:13px;line-height:1.7}.tapeout-result dl{display:grid;gap:8px;margin-top:20px}.tapeout-result dt{color:#888;font-size:11px}.tapeout-result dd{margin:0 0 10px;font-size:13px;overflow-wrap:anywhere}.tapeout-result a{font-family:var(--font);font-size:12px}.field[hidden]{display:none}#claim-tapeout{text-align:left}#claim-tapeout h3{font-size:22px}@media(max-width:950px){nav{gap:14px}}@media(max-width:650px){nav{gap:20px}.nav{font-size:11px}.tapeout-result{padding:18px}}@media(max-width:380px){nav{gap:13px}}
+
+.verification-code{letter-spacing:8px;font-variant-numeric:tabular-nums;font-size:26px!important;text-align:center}
