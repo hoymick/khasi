@@ -112,7 +112,7 @@ const avatarUrl = (u) => (u && u.avatar_at ? `/api/avatar/${u.username}?v=${u.av
 export function publicUser(u, extra = {}) {
   if (!u) return null;
   return {
-    username: u.username, displayName: u.display_name, bio: u.bio, joined: u.created_at, avatar: avatarUrl(u), team: u.role === 'team',
+    username: u.username, displayName: u.display_name, bio: u.bio, joined: u.created_at, avatar: avatarUrl(u), team: u.role === 'team', demo: u.role === 'demo',
     tapeout: u.wallet ? { circuits: u.circuits, vip: u.circuits >= VIP_MIN_CIRCUITS, circuit: u.circuit_name ? { name: u.circuit_name, label: u.circuit_label } : null, checkedAt: u.checked_at } : null,
     ...extra,
   };
@@ -131,7 +131,7 @@ function postOut(r) {
     community: r.community ?? null, space: r.space || null, holder: r.community != null && !!r.wallet && String(r.processors || '').includes(',' + r.community + ','),
     likes: r.likes, replies: r.replies, liked: !!r.liked,
     onchain: r.onchain_tx ? { tx: r.onchain_tx, from: r.onchain_from } : null,
-    author: { username: r.username, displayName: r.display_name, avatar: avatarUrl(r), team: r.role === 'team', tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
+    author: { username: r.username, displayName: r.display_name, avatar: avatarUrl(r), team: r.role === 'team', demo: r.role === 'demo', tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
   };
 }
 // Likes on my posts, replies to my posts and new followers, newest first. ?1 = my user id.

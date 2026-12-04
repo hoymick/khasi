@@ -279,6 +279,10 @@ test('team badge is set only in the database and is separate from TapeOut verifi
   assert.equal(u.tapeout, null, 'no TapeOut badge without a linked wallet');
   await a.post('/api/posts', { body: 'hi' });
   assert.equal((await a.get('/api/feed')).data.posts[0].author.team, true);
+  await env.DB.prepare("UPDATE users SET role = 'demo' WHERE username = 'devy'").run();
+  const d = (await a.get('/api/users/devy')).data.user;
+  assert.equal(d.demo, true);
+  assert.equal(d.team, false);
 });
 
 test('processor communities: posts, community feed and verified holder badge', async () => {
