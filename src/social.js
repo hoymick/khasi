@@ -9,6 +9,7 @@ import { XLAYER_MAINNET } from './vendor/tapekit/kernel/src/config.js';
 import { createChainKernel } from './vendor/tapekit/kernel/src/kernel.js';
 import { parseInput, formatLabel, InputError } from './vendor/tapekit/kernel/src/name.js';
 import { keccakHex, toChecksumAddress } from './vendor/tapekit/kernel/src/keccak.js';
+import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
 
 export const CHAIN_ID = 196;
 export const CHAIN_HEX = '0xc4';
@@ -108,7 +109,7 @@ export function decodeAggregate3(hex) {
   return out;
 }
 
-const SEL = { cpuCount: '0xa94da8a7', cpuAt: '0x4bc7cbbd', balanceOf: '0x70a08231', ownerOf: '0x6352211e' };
+const SEL = { cpuCount: '0xa94da8a7', cpuAt: '0x4bc7cbbd', balanceOf: '0x70a08231', ownerOf: '0x6352211e', name: '0x06fdde03', isOpened: '0x8b508494' };
 
 /**
  * One Khasi client per page. Reads go through TapeKit's multi-node RPC: membership counts use
@@ -339,9 +340,55 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
     return { status: 'ok', path: file.path, bytes: file.bytes, size: file.bytes.length, paths: man.paths.length, paidUntil: res.paidUntil || null };
   }
 
+  /**
+   * The processor directory: every processor the X Layer factory has registered, with its name.
+   * Names are read once per page load (two Multicall3 calls for ~500 processors).
+   */
+  let names = null;
+  async function processorDirectory() {
+    const block = await rpc.pinBlock();
+    const list = await processorList(block);
+    if (!names || names.length < list.length) {
+      const res = await multicall(list.map((address) => ({ target: address, data: SEL.name })), block);
+      names = res.map((r) => { try { return r.success ? decodeResult(['string'], r.data)[0].slice(0, 80) : ''; } catch { return ''; } });
+    }
+    return list.map((address, cpu) => ({ cpu, address, name: names[cpu] || '' }));
+  }
+
+  /**
+   * Circuits of one processor, by ID, with their current owner and whether the container is opened.
+   * Processors do not enumerate, so this scans ownerOf over a window of IDs; a fully empty window ends the list.
+   */
+  async function processorCircuits(cpu, { from = 1, count = 48 } = {}) {
+    const block = await rpc.pinBlock();
+    const list = await processorList(block);
+    const address = list[Number(cpu)];
+    if (!address) throw new Error('No such processor on X Layer.');
+    const ids = Array.from({ length: count }, (_, i) => from + i);
+    const calls = ids.flatMap((id) => [
+      { target: address, data: SEL.ownerOf + word(id) },
+      { target: XLAYER_MAINNET.opener, data: SEL.isOpened + word(BigInt(address)) + word(id) },
+    ]);
+    const res = await multicall(calls, block);
+    const circuits = [];
+    ids.forEach((id, i) => {
+      const o = res[i * 2], op = res[i * 2 + 1];
+      if (!o.success || o.data.length < 66) return;
+      circuits.push({ tokenId: id, label: labelOf(id, cpu), name: shortNameOf(id, cpu), owner: lower('0x' + o.data.slice(26, 66)), opened: op.success && BigInt(op.data.slice(0, 66) || '0x0') === 1n });
+    });
+    return { cpu: Number(cpu), address, from, count, circuits, more: circuits.length > 0 && circuits[circuits.length - 1].tokenId === from + count - 1 };
+  }
+
+  /** Everything the status page shows, read at one pinned block. */
+  async function statusSnapshot() {
+    const block = await rpc.pinBlock();
+    const [factory, hub, list] = await Promise.all([chain.factoryStatus(block), chain.hubStatus(block), processorList(block)]);
+    return { block, factory, hub, processors: list.length, hubAccepted: hubAllowance(hub) };
+  }
+
   const hubAllowance = (hub) => (hub && hub.expectedImplementation ? 'accepted' : hub && extraHubs.includes(lower(hub.implementation)) ? 'needs-ack' : 'blocked');
 
-  return { chain, rpc, hubAllowance, site, membership, findCircuits, resolve, identify, loadMailbox, loadSent, prepareSend, directTarget, receipt, trustStatus };
+  return { chain, rpc, hubAllowance, site, processorDirectory, processorCircuits, statusSnapshot, membership, findCircuits, resolve, identify, loadMailbox, loadSent, prepareSend, directTarget, receipt, trustStatus };
 }
 
 export { endpointId, parseEndpointId, bytesToHex, hexToBytes };

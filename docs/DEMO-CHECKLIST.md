@@ -1,14 +1,15 @@
-# Demo checklist (2–3 minutes)
+# Demo script (2–3 minutes)
 
 Before recording:
-- [ ] A wallet holding at least one **opened** X Layer TapeOut circuit, with a little OKB for gas. For the Lounge, a wallet with 3+ circuits.
-- [ ] Posting runs in "allow with warning" mode: the first post in a session shows the hub warning. Tick it on camera; it shows Khasi checks the protocol live.
+- [ ] Fill the feed with 5–10 real posts from a few accounts. Mention a .tape name in one or two, e.g. `1.2.0.tape`.
+- [ ] Post once in a processor community, e.g. Explore → OnlyTestXLayer (#0).
+- [ ] If a circuit holder is available, link their wallet in Settings so the ⛓ badge shows. Optionally publish one post onchain; it then also appears in "For you" as an onchain Square post.
 
 Story:
-1. **Hook (15s)** — "Your TapeOut circuit is your membership card." Home page.
-2. **Gate (20s)** — Connect wallet → Khasi counts circuits across all 485 processors → badge shows Member or VIP.
-3. **Square (40s)** — Pick "Post as #ID@2.P", write a post, confirm in the wallet. The post appears with the circuit's name and a block link.
-4. **VIP Lounge (15s)** — VIP-only room, VIP badges.
-5. **Profile (30s)** — Search a .tape name: holder, opened, private-key status, verified site preview, their posts.
-6. **Trust (20s)** — Hub-status panel: Khasi checks TAP-10's accepted hub list live and caught the 18 Nov upgrade. It never asks for TapeSend keys.
-7. **Close (10s)** — "Built on TapeKit. No database. Everything lives on X Layer."
+1. **Hook (15s).** "Khasi is a free social app for the onchain web. Anyone can join; TapeOut holders get verified." Show the sign-in page, then sign up, including the repeat password.
+2. **Social basics (30s).** Home feed, post, like, reply, follow, a DM, the notifications bell, a profile photo.
+3. **.tape in posts (20s).** Write "check out 1.2.0.tape". The live card appears with the owner, processor and onchain site. Tap it to open the circuit profile with its verified website preview.
+4. **Explore TapeOut (30s).** Search the 485 processors, open one, show its community feed and the circuits grid with owners. "Every TapeOut collection gets a community, and holders get a badge."
+5. **Holders (20s).** The verified ⛓ badge, the VIP feed, and "Also publish onchain".
+6. **Status (20s).** "Khasi checks TapeOut's contracts live. It caught the messaging hub being swapped to unlisted code on 18 Nov, and it never asks for TapeSend keys."
+7. **Close (10s).** "Free for everyone, built on TapeKit, with TapeOut identity at its core."

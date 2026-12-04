@@ -471,17 +471,39 @@ function badgesHTML(t) {
   if (!t) return '';
   return `${t.circuit ? `<button class="chip" data-tape="${esc(t.circuit.name)}" title="Verified TapeOut circuit on X Layer">⛓ ${esc(t.circuit.label)}</button>` : '<span class="chip" title="Linked TapeOut wallet">⛓ TapeOut</span>'}${t.vip ? ' <b class="badge vip">VIP</b>' : ''}`;
 }
-function authorHTML(a, time) {
-  return `<div class="post-head"><button class="avatar" data-user="${esc(a.username)}" aria-label="@${esc(a.username)}">${face(a)}</button><div class="post-meta"><div class="name-line"><button class="post-name" data-user="${esc(a.username)}">${esc(a.displayName)}</button> <span class="handle">@${esc(a.username)}</span> ${teamBadge(a)}${badgesHTML(a.tapeout)}</div>${time ? `<small>${esc(time)}</small>` : ''}</div></div>`;
+function authorHTML(a, time, extra = '') {
+  return `<div class="post-head"><button class="avatar" data-user="${esc(a.username)}" aria-label="@${esc(a.username)}">${face(a)}</button><div class="post-meta"><div class="name-line"><button class="post-name" data-user="${esc(a.username)}">${esc(a.displayName)}</button> <span class="handle">@${esc(a.username)}</span> ${teamBadge(a)}${badgesHTML(a.tapeout)}</div>${time ? `<small>${esc(time)}${extra}</small>` : ''}</div></div>`;
+}
+// X Layer .tape names in text: 5.2.12, 5.2.12.tape or #5@2.12 (TAP-10 §3.1, area code 2).
+const TAPE_RE = /(^|[^\w.#@])(#?([1-9]\d{0,17})(?:@2\.|\.2\.)(0|[1-9]\d{0,8})(?:\.tape)?)(?![\w.]*\w)/g;
+function tapeNames(text) { const out = []; for (const m of String(text).matchAll(TAPE_RE)) out.push(`${BigInt(m[3])}.2.${BigInt(m[4])}`); return [...new Set(out)]; }
+function linkifyTape(text) { return esc(text).replace(TAPE_RE, (_, pre, all, id, cpu) => `${pre}<button class="tapelink" data-tape="${BigInt(id)}.2.${BigInt(cpu)}">${all}</button>`); }
+const tapeCardCache = new Map();
+function tapeCardsIn(root) {
+  root.querySelectorAll('[data-tapecard]:not([data-done])').forEach((el) => {
+    el.dataset.done = '1';
+    const name = el.dataset.tapecard;
+    if (!tapeCardCache.has(name)) tapeCardCache.set(name, khasi.resolve(name));
+    tapeCardCache.get(name).then((r) => {
+      if (!el.isConnected) return;
+      if (r.status !== 'ok' && r.status !== 'not-opened') { el.innerHTML = `<span class="muted">${esc(name)}.tape: ${r.status === 'no-such-token' ? 'no such circuit' : r.status === 'no-such-cpu' ? 'no such processor' : esc(r.status)} on X Layer</span>`; return; }
+      el.innerHTML = `<span class="tc-icon">⛓</span><span class="tc-main"><b>${esc(r.label)}</b> <span class="muted">${esc(r.cpuName || 'TapeOut circuit')} · ${esc(name)}.tape</span><small>Owner ${esc(short(r.holder))} · ${r.opened ? 'opened, has an onchain site and inbox' : 'not opened yet'}${r.key?.usable ? ' · private messages on' : ''}</small></span><span class="tc-go">View ↗</span>`;
+      el.onclick = (e) => { e.stopPropagation(); navigate('tape=' + name); };
+    }).catch(() => { if (el.isConnected) el.innerHTML = `<span class="muted">${esc(name)}.tape: X Layer didn’t answer. Tap to open.</span>`; el.onclick = () => navigate('tape=' + name); });
+  });
+  root.querySelectorAll('.tapelink').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); navigate('tape=' + b.dataset.tape); }; });
 }
 function socialPostHTML(p, { link = true } = {}) {
   const mine = me && p.author.username.toLowerCase() === me.username.toLowerCase();
   const counts = p.likes || p.replies ? `<div class="post-counts"><span>${p.likes ? `<b class="heart">♥</b> <span class="n-likes">${p.likes}</span>` : '<span class="n-likes"></span>'}</span><button class="textlink" data-open="${p.id}">${p.replies ? `${p.replies} ${p.replies === 1 ? 'reply' : 'replies'}` : ''}</button></div>` : `<div class="post-counts" hidden><span><b class="heart">♥</b> <span class="n-likes"></span></span></div>`;
-  return `<article class="post fb" data-post="${p.id}"><div class="post-top">${authorHTML(p.author, timeAgo(p.createdAt) + ' · 🌐')}${mine ? `<button class="more" data-menu="${p.id}" aria-label="Post options">•••</button>` : ''}</div><p class="post-body ${link ? 'clickable' : ''}" ${link ? `data-open="${p.id}"` : ''}>${esc(p.body)}</p>${p.onchain ? `<a class="onchain-tag" href="${EXPLORER}/tx/${esc(p.onchain.tx)}" target="_blank" rel="noopener">⛓ Also onchain on X Layer from ${esc(p.onchain.from)} ↗</a>` : ''}${counts}<div class="post-actions"><button class="act ${p.liked ? 'on' : ''}" data-like="${p.id}" aria-pressed="${p.liked}">${p.liked ? '♥' : '♡'} Like</button><button class="act" data-open="${p.id}">💬 Comment</button><button class="act" data-share="${p.id}">↗ Share</button></div></article>`;
+  const where = p.community != null ? ` · in <button class="textlink" data-cpu="${p.community}">Processor ${p.community}</button>${p.holder ? ' <b class="badge holder" title="Verified holder of a circuit in this processor">⛓ Holder</b>' : ''}` : '';
+  return `<article class="post fb" data-post="${p.id}" data-time="${p.createdAt}"><div class="post-top">${authorHTML(p.author, timeAgo(p.createdAt) + ' · 🌐', where)}${mine ? `<button class="more" data-menu="${p.id}" aria-label="Post options">•••</button>` : ''}</div><p class="post-body ${link ? 'clickable' : ''}" ${link ? `data-open="${p.id}"` : ''}>${linkifyTape(p.body)}</p>${tapeNames(p.body).slice(0, 1).map((n) => `<div class="tape-card" data-tapecard="${n}"><span class="muted">Looking up ${esc(n)}.tape on X Layer…</span></div>`).join('')}${p.onchain ? `<a class="onchain-tag" href="${EXPLORER}/tx/${esc(p.onchain.tx)}" target="_blank" rel="noopener">⛓ Also onchain on X Layer from ${esc(p.onchain.from)} ↗</a>` : ''}${counts}<div class="post-actions"><button class="act ${p.liked ? 'on' : ''}" data-like="${p.id}" aria-pressed="${p.liked}">${p.liked ? '♥' : '♡'} Like</button><button class="act" data-open="${p.id}">💬 Comment</button><button class="act" data-share="${p.id}">↗ Share</button></div></article>`;
 }
 function bindPosts(root = document) {
   root.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => navigate('post=' + b.dataset.open); });
   root.querySelectorAll('[data-user]').forEach((b) => { b.onclick = () => navigate('u=' + b.dataset.user); });
+  root.querySelectorAll('[data-cpu]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); navigate('cpu=' + b.dataset.cpu); }; });
+  tapeCardsIn(root);
   root.querySelectorAll('[data-share]').forEach((b) => { b.onclick = () => copy(location.origin + location.pathname + '#post=' + b.dataset.share); });
   root.querySelectorAll('[data-like]').forEach((b) => {
     b.onclick = async () => {
@@ -506,11 +528,11 @@ function bindPosts(root = document) {
 }
 function confirmDelete(b) { if (b.dataset.sure) return true; b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Delete'; } }, 4000); return false; }
 
-function socialComposer({ id = 'post-form', parentId = null, placeholder } = {}) {
+function socialComposer({ id = 'post-form', parentId = null, placeholder, community = null } = {}) {
   const c = me?.tapeout?.circuit;
-  const chain = !parentId && c ? `<label class="onchain-opt"><input type="checkbox" name="onchain"> ⛓ Also publish onchain from <b>${esc(c.label)}</b><small>Uses your linked wallet and a little OKB gas on X Layer.</small></label>` : '';
-  const ph = placeholder || (parentId ? 'Write a reply…' : `What’s on your mind, ${me.displayName.split(' ')[0]}?`);
-  return `<form class="card-panel composer ${parentId ? 'reply' : ''}" id="${id}"><div class="composer-row"><span class="avatar" aria-hidden="true">${face(me)}</span><textarea class="mind" name="body" rows="1" maxlength="500" placeholder="${esc(ph)}" required></textarea></div><div class="composer-more">${chain}<div class="composer-foot"><small><span class="count">0</span>/500</small><button class="btn" type="submit">${parentId ? 'Reply' : 'Post'}</button></div></div></form>`;
+  const chain = !parentId && community == null && c ? `<label class="onchain-opt"><input type="checkbox" name="onchain"> ⛓ Also publish onchain from <b>${esc(c.label)}</b><small>Uses your linked wallet and a little OKB gas on X Layer.</small></label>` : '';
+  const ph = placeholder || (parentId ? 'Write a reply…' : community != null ? `Post in Processor ${community}…` : `What’s on your mind, ${me.displayName.split(' ')[0]}?`);
+  return `<form class="card-panel composer ${parentId ? 'reply' : ''}" id="${id}" ${community != null ? `data-community="${community}"` : ''}><div class="composer-row"><span class="avatar" aria-hidden="true">${face(me)}</span><textarea class="mind" name="body" rows="1" maxlength="500" placeholder="${esc(ph)}" required></textarea></div><div class="composer-more">${chain}<div class="composer-foot"><small><span class="count">0</span>/500</small><button class="btn" type="submit">${parentId ? 'Reply' : 'Post'}</button></div></div></form>`;
 }
 function bindComposer(id, { parentId = null, onPosted }) {
   const form = $('#' + id);
@@ -527,7 +549,7 @@ function bindComposer(id, { parentId = null, onPosted }) {
     if (wantChain && (!address || lower(address) !== lower(me.wallet))) { toast('Connect your linked wallet first to publish onchain.'); walletOptions(); return; }
     btn.disabled = true; btn.textContent = 'Posting…';
     try {
-      const { post } = await api('POST', '/api/posts', { body, parentId });
+      const { post } = await api('POST', '/api/posts', { body, parentId, ...(form.dataset.community ? { community: Number(form.dataset.community) } : {}) });
       form.reset(); form.querySelector('.count').textContent = '0';
       onPosted(post);
       if (wantChain) {
@@ -560,6 +582,7 @@ async function homePage(version) {
   bindComposer('post-form', { onPosted: (p) => { if ($('#feed .empty')) $('#feed').innerHTML = ''; $('#feed').insertAdjacentHTML('afterbegin', socialPostHTML(p)); bindPosts($('#feed')); } });
   void peopleRow(version);
   await loadSocialFeed(`/api/feed?scope=${tab}`, version);
+  if (tab === 'all') void mergeOnchain(version);
 }
 let suggestions = null;
 async function getSuggestions(fresh = false) {
@@ -591,7 +614,7 @@ function leftbarHTML() {
   const t = me.tapeout;
   const item = (view, icon, label, cls = '') => `<button class="lb-item ${cls}" data-view="${view}"><span class="lb-icon">${icon}</span>${label}</button>`;
   return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${face(me)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
-    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread ? ` <b class="badge count">${unread}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('square', '⛓', 'Onchain Square')}${item('settings', '⚙️', 'Settings')}
+    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread ? ` <b class="badge count">${unread}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
     <hr><h4>Your TapeOut</h4>${t?.circuit ? `<button class="lb-item" data-tape="${esc(t.circuit.name)}"><span class="lb-icon chip-icon">⛓</span>${esc(t.circuit.label)}</button>` : ''}${t ? item('lounge', '🌙', 'Onchain VIP Lounge') + item('inbox', '📮', 'Circuit inbox') : item('settings', '🔗', 'Link your TapeOut wallet')}
     <p class="lb-foot"><button class="textlink" id="about">About Khasi</button> · <a class="textlink" href="https://github.com/TapeOutProtocol/TapeKit" target="_blank" rel="noopener">Built on TapeKit</a> · X Layer</p>`;
 }
@@ -599,7 +622,24 @@ async function rightbarHTML(version) {
   const users = (await getSuggestions()).filter((u) => !hidden.has(u.username)).slice(0, 4);
   if (version !== routeID) return null;
   return `<div class="rb-head"><h3>People to follow</h3><button class="textlink" data-view="search">See all</button></div>${users.length ? users.map((u) => `<div class="suggest"><button class="avatar big-ish" data-user="${esc(u.username)}">${face(u)}</button><div><button class="post-name" data-user="${esc(u.username)}">${esc(u.displayName)}</button><small class="handle">${u.tapeout?.circuit ? '⛓ ' + esc(u.tapeout.circuit.label) : '@' + esc(u.username)}${u.tapeout?.vip ? ' · VIP' : ''}</small><div class="suggest-btns"><button class="btn" data-follow="${esc(u.username)}">Follow</button><button class="btn secondary" data-hide="${esc(u.username)}">Remove</button></div></div></div>`).join('') : '<p class="service-note">You’re following everyone. Invite friends to Khasi!</p>'}
-    <hr><div class="rb-head"><h3>Onchain Square</h3><button class="textlink" data-view="square">Open</button></div><p class="service-note">Public posts stored by TapeOut on X Layer. Holders post from their circuit; anyone can read.</p>`;
+    <hr><div class="rb-head"><h3>TapeOut communities</h3><button class="textlink" data-view="explore">Explore</button></div><p class="service-note">Every TapeOut processor on X Layer has a community here. Join the conversation; holders get a ⛓ badge.</p><hr><div class="rb-head"><h3>TapeOut status</h3><button class="textlink" data-view="status">Check</button></div><p class="service-note">Live safety checks of TapeOut’s contracts on X Layer.</p>`;
+}
+// Bring public posts from TapeOut's onchain Square (X Layer) into the For you feed, in time order.
+async function mergeOnchain(version) {
+  try {
+    const r = await khasi.loadMailbox(boardEndpoint('square'), { limit: 20, muted });
+    if (version !== routeID || !$('#feed')) return;
+    const mirrored = new Set($$('#feed .onchain-tag').map((a) => a.closest('.post')?.querySelector('.post-body')?.textContent || ''));
+    const items = r.items.filter((m) => m.content?.status === 'ok' && !mirrored.has(m.content.body));
+    if (!items.length) return;
+    if ($('#feed .empty')) $('#feed').innerHTML = '';
+    for (const m of items) {
+      const html = `<div class="onchain-wrap" data-time="${m.timestamp}"><div class="onchain-label">⛓ From the onchain Square · stored by TapeOut on X Layer</div>${postHTML(m, { showActions: false })}</div>`;
+      const after = [...$$('#feed > [data-time]')].find((el) => Number(el.dataset.time) < m.timestamp);
+      if (after) after.insertAdjacentHTML('beforebegin', html); else $('#feed').insertAdjacentHTML('beforeend', html);
+    }
+    bind(); bindPosts($('#feed'));
+  } catch { /* the onchain Square is optional in the feed */ }
 }
 async function loadSocialFeed(path, version, before) {
   try {
@@ -799,10 +839,84 @@ async function searchPage(version) {
 }
 
 function onchainTabs(active) {
-  return `<div class="tabs onchain-tabs">${[['square', 'Onchain Square'], ['lounge', 'VIP Lounge'], ['inbox', 'Circuit inbox']].map(([k, l]) => `<button class="filter ${active === k ? 'active' : ''}" data-view="${k}">${l}</button>`).join('')}</div>`;
+  return `<div class="tabs onchain-tabs">${[['explore', 'Explore'], ['square', 'Onchain Square'], ['lounge', 'VIP Lounge'], ['inbox', 'Circuit inbox'], ['status', 'Status']].map(([k, l]) => `<button class="filter ${active === k ? 'active' : ''}" data-view="${k}">${l}</button>`).join('')}</div>`;
 }
 
 
+
+// ---------- Explore TapeOut: processors, communities, circuits, status ----------
+let dirCache = null;
+async function explorePage(version) {
+  app.innerHTML = `<section class="page">${onchainTabs('explore')}<div class="eyebrow"><span class="small-dot"></span> EXPLORE TAPEOUT · X LAYER</div><h1>The onchain <em>web</em>, as a community.</h1><p class="page-intro">Every TapeOut processor on X Layer is a collection of circuits, and every circuit is an onchain website plus an inbox. Each processor has a Khasi community: anyone can join and post, and verified holders get a ⛓ Holder badge.</p><div class="card-panel"><div class="fields"><label class="field full">Find a processor<input id="cpu-filter" placeholder="Name or number, e.g. Behemoth or 3"></label></div></div><div id="cpu-grid" class="cpu-grid"><p class="page-intro">Reading every processor from the X Layer factory…</p></div><div id="cpu-more"></div></section>`;
+  bind();
+  try {
+    dirCache = dirCache || (await khasi.processorDirectory()).reverse();
+    if (version !== routeID) return;
+    let shown = 60;
+    const draw = () => {
+      const q = $('#cpu-filter').value.trim().toLowerCase();
+      const list = dirCache.filter((p) => !q || String(p.cpu) === q || p.name.toLowerCase().includes(q));
+      $('#cpu-grid').innerHTML = list.slice(0, shown).map((p) => `<button class="cpu-card" data-cpu="${p.cpu}" style="--h:${hue(p.name || String(p.cpu))}"><span class="cpu-num">#${p.cpu}</span><b>${esc(p.name || 'Unnamed processor')}</b><small>${esc(short(p.address))}</small><span class="cpu-go">Community →</span></button>`).join('') || '<p class="page-intro">No processor matches.</p>';
+      $('#cpu-more').innerHTML = list.length > shown ? `<button class="btn secondary" id="cpu-more-btn" style="margin-top:18px">Show more (${list.length - shown} left)</button>` : `<p class="service-note">${dirCache.length} processors registered by the TapeOut factory on X Layer. Newest first.</p>`;
+      if ($('#cpu-more-btn')) $('#cpu-more-btn').onclick = () => { shown += 60; draw(); };
+      bindPosts($('#cpu-grid'));
+    };
+    $('#cpu-filter').oninput = () => { shown = 60; draw(); };
+    draw();
+  } catch (e) { if (version === routeID) $('#cpu-grid').innerHTML = `<div class="info-box">${esc(errorText(e))}</div>`; }
+}
+
+async function processorPage(cpuRaw, version) {
+  const cpu = Number(cpuRaw);
+  if (!Number.isSafeInteger(cpu) || cpu < 0) throw Object.assign(new Error('No such processor.'), { status: 404 });
+  const tab = sessionStorage.getItem('khasi-cputab') || 'community';
+  dirCache = dirCache || (await khasi.processorDirectory()).reverse();
+  if (version !== routeID) return;
+  const p = dirCache.find((x) => x.cpu === cpu);
+  if (!p) throw Object.assign(new Error(`There is no processor #${cpu} on X Layer.`), { status: 404 });
+  const holder = me?.processors?.includes(cpu);
+  app.innerHTML = `<section class="page narrow">${onchainTabs('explore')}<div class="card-panel cpu-hero" style="--h:${hue(p.name || String(cpu))}"><span class="cpu-num big">#${cpu}</span><div><h1>${esc(p.name || 'Unnamed processor')}</h1><p class="handle">TapeOut processor ${cpu} on X Layer · <a class="textlink" href="${EXPLORER}/address/${esc(p.address)}" target="_blank" rel="noopener">${esc(short(p.address))} ↗</a></p>${holder ? '<p><b class="badge holder">⛓ You hold a circuit here</b></p>' : ''}</div></div>
+    <div class="tabs">${[['community', 'Community'], ['circuits', 'Circuits']].map(([k, l]) => `<button class="filter ${tab === k ? 'active' : ''}" data-cputab="${k}">${l}</button>`).join('')}</div><div id="cpu-body"></div></section>`;
+  bind();
+  $$('[data-cputab]').forEach((b) => { b.onclick = () => { sessionStorage.setItem('khasi-cputab', b.dataset.cputab); route(); }; });
+  if (tab === 'circuits') return circuitsTab(cpu, version);
+  $('#cpu-body').innerHTML = `${me ? socialComposer({ id: 'cpu-form', community: cpu }) : '<div class="info-box"><button class="textlink" data-view="login">Log in</button> to post in this community.</div>'}<p class="service-note">Anyone can post here. People whose linked wallet holds a circuit of processor #${cpu} get a ⛓ Holder badge.</p><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div>`;
+  bind();
+  bindComposer('cpu-form', { onPosted: (x) => { if ($('#feed .empty')) $('#feed').innerHTML = ''; $('#feed').insertAdjacentHTML('afterbegin', socialPostHTML(x)); bindPosts($('#feed')); } });
+  await loadSocialFeed(`/api/feed?community=${cpu}`, version);
+}
+async function circuitsTab(cpu, version, from = 1) {
+  if (from === 1) $('#cpu-body').innerHTML = '<div id="circ-grid" class="circ-grid"><p class="page-intro">Reading circuits and owners from X Layer…</p></div><div id="circ-more"></div>';
+  try {
+    const r = await khasi.processorCircuits(cpu, { from, count: 48 });
+    if (version !== routeID) return;
+    const html = r.circuits.map((c) => `<button class="circ" data-tape="${esc(c.name)}"><b>${esc(c.label)}</b><small>${esc(short(c.owner))}${me?.wallet && c.owner === lower(me.wallet) ? ' · you' : ''}</small><span class="${c.opened ? 'on' : ''}">${c.opened ? '● site & inbox' : '○ not opened'}</span></button>`).join('');
+    if (from === 1) $('#circ-grid').innerHTML = html || '<p class="page-intro">No circuits minted in this processor yet.</p>'; else $('#circ-grid').insertAdjacentHTML('beforeend', html);
+    $('#circ-more').innerHTML = r.more ? '<button class="btn secondary" id="circ-more-btn" style="margin-top:18px">More circuits ↓</button>' : '';
+    if ($('#circ-more-btn')) $('#circ-more-btn').onclick = () => circuitsTab(cpu, version, from + 48);
+    bind();
+  } catch (e) { if (version === routeID) $('#circ-grid').innerHTML = `<div class="info-box">${esc(errorText(e))}</div>`; }
+}
+
+async function statusPage(version) {
+  app.innerHTML = `<section class="page narrow">${onchainTabs('status')}<div class="eyebrow"><span class="small-dot"></span> TAPEOUT STATUS · LIVE FROM X LAYER</div><h1>Is TapeOut <em>safe</em> right now?</h1><p class="page-intro">Khasi checks TapeOut’s contracts on X Layer against TAP-10, the TapeOut spec, every time you open this page. Reads must agree across independent node operators (OKX and dRPC).</p><div id="status" class="status-grid"><p class="page-intro">Reading contracts…</p></div></section>`;
+  bind();
+  try {
+    const s = await khasi.statusSnapshot();
+    if (version !== routeID) return;
+    const row = (ok, title, text) => `<div class="card-panel status ${ok === true ? 'good' : ok === false ? 'warn' : ''}"><span class="st-icon">${ok === true ? '✓' : ok === false ? '!' : 'i'}</span><div><h3>${title}</h3><p>${text}</p></div></div>`;
+    const acc = khasi.hubAllowance(s.hub);
+    $('#status').innerHTML = [
+      row(acc === 'accepted', 'Messaging hub code', acc === 'accepted' ? 'The DeWEB hub runs code listed in TAP-10.' : `The hub runs <span class="break">${esc(s.hub.implementation)}</span>, which is not on TAP-10’s accepted list. It was swapped in on 18 Nov 2026 (X Layer block 76,218,561). Khasi ${acc === 'needs-ack' ? 'warns you before you post through it' : 'does not post through it'}.`),
+      row(s.hub.inEffect, 'Messaging hub sealed', s.hub.inEffect ? 'Sealed: nobody can change the hub anymore.' : `Not sealed. Its owner (<span class="break">${esc(short(s.hub.owner))}</span>) can still replace its code.`),
+      row(s.factory.circuitsIntact, 'Circuit code unchanged', s.factory.circuitsIntact ? 'Circuits still run the reviewed implementation, so holders and keys can’t be faked by swapping it.' : 'Circuit code changed: TAP-10 says messaging must stop.'),
+      row(s.factory.frozen, 'Processors frozen', s.factory.frozen ? 'Processor code is frozen: nobody can change already-built processors.' : 'Processor code can still be changed by the factory owner.'),
+      row(s.factory.inEffect, 'Factory sealed', s.factory.inEffect ? 'The factory is sealed too.' : 'The factory itself is still upgradeable, so its owner could change how processors are registered.'),
+      row(null, 'Processors on X Layer', `${s.processors} processors registered by the factory. Read at block ${Number(s.block).toLocaleString()}.`),
+      row(null, 'Official TapeSend web client', 'TAP-10 allows private-message keys only on www.tapesend.com. On 4 Dec 2026 that domain was a parked “for sale” page, so Khasi never links there and never asks for that signature.'),
+    ].join('');
+  } catch (e) { if (version === routeID) $('#status').innerHTML = `<div class="info-box">${esc(errorText(e))}</div>`; }
+}
 // ---------- popovers: account menu and notifications ----------
 function openPopover(anchor, html) {
   const pop = $('#popover');
@@ -849,7 +963,7 @@ async function route() {
   if (!meLoaded) await loadMe();
   if (version !== routeID) return;
   const view = hash.split('=')[0];
-  const section = { square: 'square', lounge: 'square', inbox: 'square', tape: 'square', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
+  const section = { square: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
   $$('nav .nav').forEach((b) => b.classList.toggle('active', b.dataset.view === section || (section === 'me' && b.dataset.view === 'me')));
   layout(view, version);
   try {
@@ -864,6 +978,9 @@ async function route() {
     else if (hash.startsWith('messages=')) await threadPage(decodeURIComponent(hash.slice(9)), version);
     else if (hash.startsWith('post=')) await postPage(hash.slice(5), version);
     else if (hash.startsWith('u=')) await userPage(decodeURIComponent(hash.slice(2)), version);
+    else if (hash === 'explore') await explorePage(version);
+    else if (hash.startsWith('cpu=')) await processorPage(hash.slice(4), version);
+    else if (hash === 'status') await statusPage(version);
     else if (hash === 'me') navigate(me ? 'u=' + me.username : 'login');
     else if (hash === 'feed-following' || hash === 'feed-vip') { sessionStorage.setItem('khasi-tab', hash.slice(5)); navigate('home'); }
     else await homePage(version);

@@ -295,3 +295,38 @@ footer{display:none}
 .badge.team{background:linear-gradient(135deg,#60a5fa,#8b5cf6);color:white;border-radius:999px;padding:3px 8px;letter-spacing:.3px}
 .badge.team{font-size:10px;padding:2px 7px;letter-spacing:.2px;vertical-align:middle}
 .tick{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:linear-gradient(135deg,#60a5fa,#8b5cf6);color:white;font:700 9px/1 var(--font);vertical-align:middle;margin-left:-2px}
+
+/* TapeOut surfaces */
+.tapelink{background:none;border:0;padding:0;color:var(--lime);font:inherit;text-decoration:underline;text-decoration-color:rgba(199,255,0,.4);text-underline-offset:3px;cursor:pointer}
+.tape-card{display:flex;align-items:center;gap:12px;border:1px solid rgba(199,255,0,.35);background:linear-gradient(120deg,rgba(199,255,0,.09),rgba(139,92,246,.08));border-radius:16px;padding:12px 14px;margin:0 0 12px;cursor:pointer;font-size:14px}
+.tape-card:hover{border-color:rgba(199,255,0,.7)}
+.tc-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(199,255,0,.18);color:var(--lime);font-size:18px;flex:none}
+.tc-main{flex:1;min-width:0}.tc-main small{display:block;color:var(--muted);margin-top:3px}
+.tc-go{color:var(--lime);font-size:13px;white-space:nowrap}
+.badge.holder{background:rgba(199,255,0,.16);color:#e9ffa3;border:1px solid rgba(199,255,0,.45);border-radius:999px;padding:1px 7px;font-size:10px}
+.onchain-wrap .post{border-color:rgba(199,255,0,.35)!important}
+.onchain-label{font-size:12px;color:var(--lime);margin:0 0 6px 6px}
+.cpu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:18px}
+.cpu-card{position:relative;text-align:left;color:white;display:flex;flex-direction:column;gap:6px;border:1px solid var(--glass-border);border-radius:18px;padding:16px;background:linear-gradient(150deg,hsl(var(--h) 70% 50% / .22),rgba(255,255,255,.04));-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);cursor:pointer;min-height:130px}
+.cpu-card:hover{border-color:rgba(199,255,0,.55);transform:translateY(-2px)}
+.cpu-card b{font-family:var(--display);font-weight:400;font-size:19px;overflow-wrap:anywhere}
+.cpu-card small{color:var(--muted);font-size:11px}
+.cpu-num{font:700 12px var(--font);color:var(--lime)}
+.cpu-num.big{font-size:22px;width:70px;height:70px;border-radius:20px;display:grid;place-items:center;background:hsl(var(--h) 70% 50% / .3);border:1px solid var(--glass-border);flex:none}
+.cpu-go{margin-top:auto;color:var(--lime);font-size:12px}
+.cpu-hero{display:flex;gap:18px;align-items:center;margin-bottom:16px;background:linear-gradient(130deg,hsl(var(--h) 70% 50% / .2),rgba(255,255,255,.05))!important}
+.cpu-hero h1{font-size:34px!important;margin:0!important}
+.circ-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:16px}
+.circ{display:flex;flex-direction:column;gap:4px;text-align:left;color:white;border:1px solid var(--glass-border);background:var(--glass);border-radius:14px;padding:12px;cursor:pointer}
+.circ:hover{border-color:rgba(199,255,0,.55)}
+.circ b{font-family:var(--display);font-weight:400;font-size:17px}
+.circ small,.circ span{font-size:11px;color:var(--muted)}
+.circ span.on{color:var(--lime)}
+.status-grid{display:flex;flex-direction:column;gap:12px}
+.card-panel.status{display:flex;gap:14px;align-items:flex-start}
+.card-panel.status h3{font-size:18px;margin-bottom:4px}
+.card-panel.status p{color:#c9ccd4;font-size:14px;line-height:1.6}
+.st-icon{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:800;background:rgba(255,255,255,.1)}
+.status.good .st-icon{background:rgba(199,255,0,.2);color:var(--lime)}
+.status.warn .st-icon{background:rgba(255,170,60,.2);color:#ffb347}
+.onchain-tabs{flex-wrap:wrap}

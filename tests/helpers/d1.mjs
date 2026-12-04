@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export function createD1(migrations = ['migrations/0002_social.sql', 'migrations/0003_notifications.sql', 'migrations/0004_avatars.sql', 'migrations/0005_team_badge.sql']) {
+export function createD1(migrations = ['migrations/0002_social.sql', 'migrations/0003_notifications.sql', 'migrations/0004_avatars.sql', 'migrations/0005_team_badge.sql', 'migrations/0006_communities.sql']) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   for (const f of migrations) db.exec(fs.readFileSync(f, 'utf8'));

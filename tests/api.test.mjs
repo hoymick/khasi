@@ -280,3 +280,26 @@ test('team badge is set only in the database and is separate from TapeOut verifi
   await a.post('/api/posts', { body: 'hi' });
   assert.equal((await a.get('/api/feed')).data.posts[0].author.team, true);
 });
+
+test('processor communities: posts, community feed and verified holder badge', async () => {
+  const sk = secp256k1.utils.randomSecretKey();
+  const wallet = '0x' + Buffer.from(keccak_256(secp256k1.getPublicKey(sk, false).slice(1)).slice(12)).toString('hex');
+  const env = envWith({ membership: async () => ({ count: 2, byProcessor: [{ cpu: 0, balance: 1 }, { cpu: 393, balance: 1 }] }) });
+  const a = client(env), b = client(env);
+  await a.post('/api/register', { username: 'holdr', password: 'longenough' });
+  await b.post('/api/register', { username: 'fanny', password: 'longenough' });
+  const ch = await a.post('/api/wallet/challenge', { address: wallet });
+  const rec = secp256k1.sign(personalMessageHash(ch.data.message), sk, { prehash: false, format: 'recovered' });
+  const sig = '0x' + Buffer.from(new Uint8Array([...rec.slice(1), rec[0] + 27])).toString('hex');
+  const linked = await a.post('/api/wallet/verify', { nonce: ch.data.nonce, signature: sig });
+  assert.deepEqual(linked.data.user.processors, [0, 393]);
+  await a.post('/api/posts', { body: 'holder here', community: 393 });
+  await b.post('/api/posts', { body: 'fan here', community: 393 });
+  await b.post('/api/posts', { body: 'elsewhere', community: 7 });
+  assert.equal((await b.post('/api/posts', { body: 'bad', community: -1 })).status, 400);
+  const feed = (await b.get('/api/feed?community=393')).data.posts;
+  assert.deepEqual(feed.map((p) => [p.body, p.holder]), [['fan here', false], ['holder here', true]]);
+  assert.equal((await b.get('/api/feed')).data.posts.length, 3, 'community posts also appear in For you');
+  await a.post('/api/wallet/unlink');
+  assert.equal((await b.get('/api/feed?community=393')).data.posts[1].holder, false, 'unlinking removes the holder badge');
+});

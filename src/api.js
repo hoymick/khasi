@@ -116,9 +116,9 @@ export function publicUser(u, extra = {}) {
     ...extra,
   };
 }
-const selfUser = (u) => publicUser(u, { wallet: u.wallet ? checksum(u.wallet) : null });
+const selfUser = (u) => publicUser(u, { wallet: u.wallet ? checksum(u.wallet) : null, processors: u.wallet && u.processors ? u.processors.split(',').filter(Boolean).map(Number) : [] });
 
-const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, p.onchain_tx, p.onchain_from,
+const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, p.onchain_tx, p.onchain_from, p.community, u.processors,
   u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, u.role,
   (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM posts r WHERE r.parent_id = p.id AND r.deleted = 0) AS replies,
@@ -127,6 +127,7 @@ const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, 
 function postOut(r) {
   return {
     id: r.id, parentId: r.parent_id, body: r.deleted ? '' : r.body, deleted: !!r.deleted, createdAt: r.created_at,
+    community: r.community ?? null, holder: r.community != null && !!r.wallet && String(r.processors || '').includes(',' + r.community + ','),
     likes: r.likes, replies: r.replies, liked: !!r.liked,
     onchain: r.onchain_tx ? { tx: r.onchain_tx, from: r.onchain_from } : null,
     author: { username: r.username, displayName: r.display_name, avatar: avatarUrl(r), team: r.role === 'team', tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
@@ -325,6 +326,13 @@ export async function handleApi(request, env) {
         const r = await db.prepare(`${POST_SELECT} WHERE p.parent_id IS NULL AND p.deleted = 0 AND p.id < ?2 AND (p.user_id = ?1 OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ?1)) ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me.id, beforeId(url)).all();
         return json({ posts: r.results.map(postOut) });
       }
+      const community = url.searchParams.get('community');
+      if (community !== null) {
+        const c = Number(community);
+        if (!Number.isSafeInteger(c) || c < 0 || c > 1e9) fail(400, 'Bad community.');
+        const r = await db.prepare(`${POST_SELECT} WHERE p.parent_id IS NULL AND p.deleted = 0 AND p.community = ?3 AND p.id < ?2 ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, beforeId(url), c).all();
+        return json({ posts: r.results.map(postOut) });
+      }
       if (scope === 'vip') {
         const r = await db.prepare(`${POST_SELECT} WHERE p.parent_id IS NULL AND p.deleted = 0 AND p.id < ?2 AND u.wallet IS NOT NULL AND u.circuits >= ${VIP_MIN_CIRCUITS} ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, beforeId(url)).all();
         return json({ posts: r.results.map(postOut) });
@@ -343,8 +351,13 @@ export async function handleApi(request, env) {
         const parent = Number.isSafeInteger(parentId) ? await db.prepare('SELECT id, deleted FROM posts WHERE id = ?').bind(parentId).first() : null;
         if (!parent || parent.deleted) fail(404, 'That post no longer exists.');
       }
+      let community = null;
+      if (b.community !== undefined && b.community !== null && parentId === null) {
+        community = Number(b.community);
+        if (!Number.isSafeInteger(community) || community < 0 || community > 1e9) fail(400, 'Bad community.');
+      }
       if (!(await allow(db, 'post:' + me.id, 30, 600))) fail(429, 'You’re posting very fast. Take a short break.');
-      const row = await db.prepare('INSERT INTO posts(user_id, parent_id, body, created_at) VALUES(?, ?, ?, ?) RETURNING id').bind(me.id, parentId, body, now()).first();
+      const row = await db.prepare('INSERT INTO posts(user_id, parent_id, body, created_at, community) VALUES(?, ?, ?, ?, ?) RETURNING id').bind(me.id, parentId, body, now(), community).first();
       const full = await db.prepare(`${POST_SELECT} WHERE p.id = ?2`).bind(me.id, row.id).first();
       return json({ post: postOut(full) }, 201);
     }
@@ -438,7 +451,7 @@ export async function handleApi(request, env) {
       const taken = await db.prepare('SELECT id FROM users WHERE wallet = ? AND id != ?').bind(row.wallet, me.id).first();
       if (taken) fail(409, 'That wallet is already linked to another Khasi account.');
       const m = await tapeout(env).membership(row.wallet, { fresh: true });
-      const updated = await db.prepare('UPDATE users SET wallet = ?, wallet_at = ?, circuits = ?, circuit_name = NULL, circuit_label = NULL, checked_at = ? WHERE id = ? RETURNING *').bind(row.wallet, now(), m.count, now(), me.id).first();
+      const updated = await db.prepare('UPDATE users SET wallet = ?, wallet_at = ?, circuits = ?, processors = ?, circuit_name = NULL, circuit_label = NULL, checked_at = ? WHERE id = ? RETURNING *').bind(row.wallet, now(), m.count, processorList(m), now(), me.id).first();
       return json({ user: selfUser(updated) });
     }
     if (path === '/api/wallet/refresh' && method === 'POST') {
@@ -451,7 +464,7 @@ export async function handleApi(request, env) {
         const r = await tapeout(env).resolve(name).catch(() => null);
         if (!r || lower(r.holder) !== me.wallet) { name = null; label = null; }
       }
-      const updated = await db.prepare('UPDATE users SET circuits = ?, circuit_name = ?, circuit_label = ?, checked_at = ? WHERE id = ? RETURNING *').bind(m.count, name, label, now(), me.id).first();
+      const updated = await db.prepare('UPDATE users SET circuits = ?, processors = ?, circuit_name = ?, circuit_label = ?, checked_at = ? WHERE id = ? RETURNING *').bind(m.count, processorList(m), name, label, now(), me.id).first();
       return json({ user: selfUser(updated) });
     }
     if (path === '/api/wallet/circuit' && method === 'POST') {
@@ -468,7 +481,7 @@ export async function handleApi(request, env) {
     }
     if (path === '/api/wallet/unlink' && method === 'POST') {
       need();
-      const updated = await db.prepare('UPDATE users SET wallet = NULL, wallet_at = NULL, circuits = 0, circuit_name = NULL, circuit_label = NULL, checked_at = NULL WHERE id = ? RETURNING *').bind(me.id).first();
+      const updated = await db.prepare('UPDATE users SET wallet = NULL, wallet_at = NULL, circuits = 0, processors = NULL, circuit_name = NULL, circuit_label = NULL, checked_at = NULL WHERE id = ? RETURNING *').bind(me.id).first();
       return json({ user: selfUser(updated) });
     }
 
@@ -480,6 +493,7 @@ export async function handleApi(request, env) {
   }
 }
 
+const processorList = (m) => (m && Array.isArray(m.byProcessor) && m.byProcessor.length ? ',' + m.byProcessor.map((p) => Number(p.cpu)).join(',') + ',' : null);
 let defaultTapeout = null;
 const tapeout = (env) => env.khasi || (defaultTapeout = defaultTapeout || createKhasi());
 

@@ -15,6 +15,13 @@ Live: https://khasi.hoymick240.workers.dev/
 
 Direct messages are stored on Khasi's server, not onchain.
 
+## TapeOut for everyone (free reads, no wallet needed)
+
+- **.tape names in posts:** `5.2.12`, `5.2.12.tape` and `#5@2.12` become links, and the first one gets a live card (owner, processor, opened state) resolved with strict agreement.
+- **Explore TapeOut (`#explore`):** all processors from the X Layer factory with their names. Each processor page (`#cpu=N`) has a **community** feed that anyone can post in. Authors whose verified wallet holds a circuit of that processor get a ⛓ Holder badge. There is also a circuits grid with owners and opened state.
+- **Onchain in the feed:** the For you feed merges in public posts from the onchain Square in time order, skipping Khasi posts that were mirrored onchain.
+- **TapeOut status (`#status`):** live checks of hub code against TAP-10, hub and factory seals, circuit code and processor count, plus the tapesend.com finding.
+
 ## Onchain section (TapeOut, X Layer)
 
 ## What it does
