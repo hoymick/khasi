@@ -292,3 +292,4 @@ footer{display:none}
 .avatar-edit .textlink{display:block;margin-top:10px;font-size:13px}
 .avatar-edit small{display:block}
 .post-counts[hidden]{display:none!important}
+.badge.team{background:linear-gradient(135deg,#60a5fa,#8b5cf6);color:white;border-radius:999px;padding:3px 8px;letter-spacing:.3px}

@@ -111,7 +111,7 @@ const avatarUrl = (u) => (u && u.avatar_at ? `/api/avatar/${u.username}?v=${u.av
 export function publicUser(u, extra = {}) {
   if (!u) return null;
   return {
-    username: u.username, displayName: u.display_name, bio: u.bio, joined: u.created_at, avatar: avatarUrl(u),
+    username: u.username, displayName: u.display_name, bio: u.bio, joined: u.created_at, avatar: avatarUrl(u), team: u.role === 'team',
     tapeout: u.wallet ? { circuits: u.circuits, vip: u.circuits >= VIP_MIN_CIRCUITS, circuit: u.circuit_name ? { name: u.circuit_name, label: u.circuit_label } : null, checkedAt: u.checked_at } : null,
     ...extra,
   };
@@ -119,7 +119,7 @@ export function publicUser(u, extra = {}) {
 const selfUser = (u) => publicUser(u, { wallet: u.wallet ? checksum(u.wallet) : null });
 
 const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, p.onchain_tx, p.onchain_from,
-  u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at,
+  u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, u.role,
   (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM posts r WHERE r.parent_id = p.id AND r.deleted = 0) AS replies,
   EXISTS(SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?1) AS liked
@@ -129,7 +129,7 @@ function postOut(r) {
     id: r.id, parentId: r.parent_id, body: r.deleted ? '' : r.body, deleted: !!r.deleted, createdAt: r.created_at,
     likes: r.likes, replies: r.replies, liked: !!r.liked,
     onchain: r.onchain_tx ? { tx: r.onchain_tx, from: r.onchain_from } : null,
-    author: { username: r.username, displayName: r.display_name, avatar: avatarUrl(r), tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
+    author: { username: r.username, displayName: r.display_name, avatar: avatarUrl(r), team: r.role === 'team', tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
   };
 }
 // Likes on my posts, replies to my posts and new followers, newest first. ?1 = my user id.
@@ -388,12 +388,12 @@ export async function handleApi(request, env) {
     if (path === '/api/messages' && method === 'GET') {
       need();
       const r = await db.prepare(
-        `SELECT u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, m.body, m.created_at, m.sender_id,
+        `SELECT u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, u.role, m.body, m.created_at, m.sender_id,
            (SELECT COUNT(*) FROM messages x WHERE x.sender_id = u.id AND x.recipient_id = ?1 AND x.read_at IS NULL) AS unread
          FROM (SELECT CASE WHEN sender_id = ?1 THEN recipient_id ELSE sender_id END AS other, MAX(id) AS last FROM messages WHERE sender_id = ?1 OR recipient_id = ?1 GROUP BY other) c
          JOIN messages m ON m.id = c.last JOIN users u ON u.id = c.other ORDER BY c.last DESC LIMIT 100`,
       ).bind(me.id).all();
-      return json({ conversations: r.results.map((c) => ({ user: publicUser({ username: c.username, display_name: c.display_name, bio: '', created_at: 0, wallet: c.wallet, circuits: c.circuits, circuit_name: c.circuit_name, circuit_label: c.circuit_label, avatar_at: c.avatar_at }), last: { body: c.body, createdAt: c.created_at, mine: c.sender_id === me.id }, unread: c.unread })) });
+      return json({ conversations: r.results.map((c) => ({ user: publicUser({ username: c.username, display_name: c.display_name, bio: '', created_at: 0, wallet: c.wallet, circuits: c.circuits, circuit_name: c.circuit_name, circuit_label: c.circuit_label, avatar_at: c.avatar_at, role: c.role }), last: { body: c.body, createdAt: c.created_at, mine: c.sender_id === me.id }, unread: c.unread })) });
     }
     if (seg[0] === 'messages' && seg[1]) {
       need();

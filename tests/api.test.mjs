@@ -266,3 +266,17 @@ test('profile pictures: upload, serve, type checks, remove', async () => {
   assert.equal((await handleApi(new Request(ORIGIN + '/api/avatar/pic'), env)).status, 404);
   assert.equal((await handleApi(new Request(ORIGIN + '/api/avatar', { method: 'POST', headers: { Origin: ORIGIN }, body: png }), env)).status, 401);
 });
+
+test('team badge is set only in the database and is separate from TapeOut verification', async () => {
+  const env = envWith();
+  const a = client(env);
+  await a.post('/api/register', { username: 'devy', password: 'longenough' });
+  await a.post('/api/profile', { displayName: 'Dev', bio: 'x', role: 'team' });
+  assert.equal((await a.get('/api/users/devy')).data.user.team, false, 'users cannot give themselves the badge');
+  await env.DB.prepare("UPDATE users SET role = 'team' WHERE username = 'devy'").run();
+  const u = (await a.get('/api/users/devy')).data.user;
+  assert.equal(u.team, true);
+  assert.equal(u.tapeout, null, 'no TapeOut badge without a linked wallet');
+  await a.post('/api/posts', { body: 'hi' });
+  assert.equal((await a.get('/api/feed')).data.posts[0].author.team, true);
+});
