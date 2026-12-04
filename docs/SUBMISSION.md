@@ -20,6 +20,9 @@ Holders get more:
 
 Target users are TapeOut builders and collectors, plus the people who follow them. Proposed acquisition: TapeOut community channels on X and Discord, with processor communities as the hook for each collection's holders. No user-growth figures are claimed.
 
+## Sample content
+To show how the app feels, the live site includes 6 sample accounts (`demo_ada`, `demo_kofi`, `demo_lina`, `demo_max`, `demo_zara`, `demo_tunde`). Each shows a grey **Demo** tag next to its name, has a bio saying it is a sample account, and has an abstract generated avatar. Their 18 posts, 8 replies, likes and follows were written for the demo. They are not real users, and they are not counted as traction. They can be removed with one database command (`DELETE` where `role = 'demo'`).
+
 ## TapeOut ecosystem use
 - **Identity:** TAP-10 `.tape` names and circuit resolution (factory → processor → `ownerOf` → container), read with TapeKit (MIT, vendored unmodified; its TAP-10 vectors pass in Khasi's tests).
 - **Directory and communities:** every processor from the X Layer factory (`0x1f09DAeFA827f02CBb40967cc91b259763760761`), names via `name()`, circuits via `ownerOf`, and opened state via the container opener, all batched through Multicall3.
