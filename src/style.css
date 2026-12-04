@@ -285,3 +285,10 @@ footer{display:none}
 @media(max-width:650px){.topbar{grid-template-columns:auto 1fr auto;padding:0 8px;gap:6px;height:auto;min-height:58px}.topbar .top-search{display:none}.tb-center{justify-content:center;gap:0}.tb-center .nav{width:48px;height:50px}.tb-center .nav svg{width:24px;height:24px}.round{width:36px;height:36px}.avatar.sm{width:36px;height:36px}.account-btn{padding:7px 12px;font-size:13px}.wallet-small{display:none}.shell{padding:12px 8px 40px}.post-actions .act{font-size:13px;padding:8px 4px}}
 .round[hidden],.round .dot[hidden],.wallet[hidden]{display:none!important}
 @media(max-width:650px){.topbar{grid-template-columns:auto 1fr;grid-template-areas:"left right" "center center";row-gap:2px;padding:6px 8px 0}.tb-left{grid-area:left}.tb-right{grid-area:right}.tb-center{grid-area:center;display:grid;grid-template-columns:repeat(4,1fr)}.tb-center .nav{width:auto}}
+.avatar{overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+.avatar-edit{display:flex;gap:20px;align-items:center;margin-bottom:22px}
+.avatar-edit .btn{cursor:pointer;padding:10px 18px;font-size:15px;gap:6px}
+.avatar-edit .textlink{display:block;margin-top:10px;font-size:13px}
+.avatar-edit small{display:block}
+.post-counts[hidden]{display:none!important}

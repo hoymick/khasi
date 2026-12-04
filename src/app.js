@@ -41,7 +41,7 @@ async function loadMe() {
 }
 function accountLabel() {
   const b = $('#account');
-  if (b) { b.innerHTML = me ? `<span class="avatar sm">${initials(me.displayName)}</span>` : 'Log in'; b.classList.toggle('is-user', !!me); b.title = me ? '@' + me.username : 'Log in'; }
+  if (b) { b.innerHTML = me ? `<span class="avatar sm">${face(me)}</span>` : 'Log in'; b.classList.toggle('is-user', !!me); b.title = me ? '@' + me.username : 'Log in'; }
   const dot = (id, n) => { const d = $(id + ' .dot'); if (d) { d.hidden = !n; d.textContent = n > 9 ? '9+' : n || ''; } };
   dot('#tb-messages', me ? unread : 0); dot('#tb-notes', me ? notes : 0);
   for (const id of ['#tb-messages', '#tb-notes']) { const x = $(id); if (x) x.hidden = !me; }
@@ -463,12 +463,14 @@ async function tapePage(input, version) {
 
 // ---------- social pages ----------
 const initials = (s) => esc(String(s || '?').replace(/^@/, '').slice(0, 2).toUpperCase());
+// Avatar contents: the user's uploaded picture when they have one, otherwise their initials.
+const face = (u) => (u && u.avatar && /^\/api\/avatar\/[A-Za-z0-9_]+\?v=\d+$/.test(u.avatar) ? `<img src="${esc(u.avatar)}" alt="" loading="lazy">` : initials(u && (u.displayName || u.username)));
 function badgesHTML(t) {
   if (!t) return '';
   return `${t.circuit ? `<button class="chip" data-tape="${esc(t.circuit.name)}" title="Verified TapeOut circuit on X Layer">⛓ ${esc(t.circuit.label)}</button>` : '<span class="chip" title="Linked TapeOut wallet">⛓ TapeOut</span>'}${t.vip ? ' <b class="badge vip">VIP</b>' : ''}`;
 }
 function authorHTML(a, time) {
-  return `<div class="post-head"><button class="avatar" data-user="${esc(a.username)}" aria-label="@${esc(a.username)}">${initials(a.displayName || a.username)}</button><div class="post-meta"><div class="name-line"><button class="post-name" data-user="${esc(a.username)}">${esc(a.displayName)}</button> <span class="handle">@${esc(a.username)}</span> ${badgesHTML(a.tapeout)}</div>${time ? `<small>${esc(time)}</small>` : ''}</div></div>`;
+  return `<div class="post-head"><button class="avatar" data-user="${esc(a.username)}" aria-label="@${esc(a.username)}">${face(a)}</button><div class="post-meta"><div class="name-line"><button class="post-name" data-user="${esc(a.username)}">${esc(a.displayName)}</button> <span class="handle">@${esc(a.username)}</span> ${badgesHTML(a.tapeout)}</div>${time ? `<small>${esc(time)}</small>` : ''}</div></div>`;
 }
 function socialPostHTML(p, { link = true } = {}) {
   const mine = me && p.author.username.toLowerCase() === me.username.toLowerCase();
@@ -506,7 +508,7 @@ function socialComposer({ id = 'post-form', parentId = null, placeholder } = {})
   const c = me?.tapeout?.circuit;
   const chain = !parentId && c ? `<label class="onchain-opt"><input type="checkbox" name="onchain"> ⛓ Also publish onchain from <b>${esc(c.label)}</b><small>Uses your linked wallet and a little OKB gas on X Layer.</small></label>` : '';
   const ph = placeholder || (parentId ? 'Write a reply…' : `What’s on your mind, ${me.displayName.split(' ')[0]}?`);
-  return `<form class="card-panel composer ${parentId ? 'reply' : ''}" id="${id}"><div class="composer-row"><span class="avatar" aria-hidden="true">${initials(me.displayName)}</span><textarea class="mind" name="body" rows="1" maxlength="500" placeholder="${esc(ph)}" required></textarea></div><div class="composer-more">${chain}<div class="composer-foot"><small><span class="count">0</span>/500</small><button class="btn" type="submit">${parentId ? 'Reply' : 'Post'}</button></div></div></form>`;
+  return `<form class="card-panel composer ${parentId ? 'reply' : ''}" id="${id}"><div class="composer-row"><span class="avatar" aria-hidden="true">${face(me)}</span><textarea class="mind" name="body" rows="1" maxlength="500" placeholder="${esc(ph)}" required></textarea></div><div class="composer-more">${chain}<div class="composer-foot"><small><span class="count">0</span>/500</small><button class="btn" type="submit">${parentId ? 'Reply' : 'Post'}</button></div></div></form>`;
 }
 function bindComposer(id, { parentId = null, onPosted }) {
   const form = $('#' + id);
@@ -567,7 +569,7 @@ async function peopleRow(version) {
   const users = (await getSuggestions()).filter((u) => !hidden.has(u.username));
   if (version !== routeID || !$('#people-row')) return;
   const invite = `<div class="person-card invite"><div class="pc-art"><span class="pc-plus">+</span></div><b>Invite friends</b><button class="btn secondary" id="invite">Copy invite link</button></div>`;
-  $('#people-row').innerHTML = invite + users.map((u) => `<div class="person-card"><button class="pc-art" data-user="${esc(u.username)}" style="--h:${hue(u.username)}"><span class="avatar">${initials(u.displayName)}</span>${u.tapeout?.circuit ? `<span class="pc-chip">⛓ ${esc(u.tapeout.circuit.label)}</span>` : ''}</button><b>${esc(u.displayName)}</b>${u.tapeout?.vip ? '<b class="badge vip">VIP</b>' : '<small>@' + esc(u.username) + '</small>'}<button class="btn" data-follow="${esc(u.username)}">Follow</button></div>`).join('');
+  $('#people-row').innerHTML = invite + users.map((u) => `<div class="person-card"><button class="pc-art" data-user="${esc(u.username)}" style="--h:${hue(u.username)}"><span class="avatar">${face(u)}</span>${u.tapeout?.circuit ? `<span class="pc-chip">⛓ ${esc(u.tapeout.circuit.label)}</span>` : ''}</button><b>${esc(u.displayName)}</b>${u.tapeout?.vip ? '<b class="badge vip">VIP</b>' : '<small>@' + esc(u.username) + '</small>'}<button class="btn" data-follow="${esc(u.username)}">Follow</button></div>`).join('');
   $('#invite').onclick = () => copy(location.origin + '/');
   bindFollowButtons($('#people-row')); bindPosts($('#people-row'));
 }
@@ -586,7 +588,7 @@ const hue = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 function leftbarHTML() {
   const t = me.tapeout;
   const item = (view, icon, label, cls = '') => `<button class="lb-item ${cls}" data-view="${view}"><span class="lb-icon">${icon}</span>${label}</button>`;
-  return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${initials(me.displayName)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
+  return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${face(me)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
     ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread ? ` <b class="badge count">${unread}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('square', '⛓', 'Onchain Square')}${item('settings', '⚙️', 'Settings')}
     <hr><h4>Your TapeOut</h4>${t?.circuit ? `<button class="lb-item" data-tape="${esc(t.circuit.name)}"><span class="lb-icon chip-icon">⛓</span>${esc(t.circuit.label)}</button>` : ''}${t ? item('lounge', '🌙', 'Onchain VIP Lounge') + item('inbox', '📮', 'Circuit inbox') : item('settings', '🔗', 'Link your TapeOut wallet')}
     <p class="lb-foot"><button class="textlink" id="about">About Khasi</button> · <a class="textlink" href="https://github.com/TapeOutProtocol/TapeKit" target="_blank" rel="noopener">Built on TapeKit</a> · X Layer</p>`;
@@ -594,7 +596,7 @@ function leftbarHTML() {
 async function rightbarHTML(version) {
   const users = (await getSuggestions()).filter((u) => !hidden.has(u.username)).slice(0, 4);
   if (version !== routeID) return null;
-  return `<div class="rb-head"><h3>People to follow</h3><button class="textlink" data-view="search">See all</button></div>${users.length ? users.map((u) => `<div class="suggest"><button class="avatar big-ish" data-user="${esc(u.username)}">${initials(u.displayName)}</button><div><button class="post-name" data-user="${esc(u.username)}">${esc(u.displayName)}</button><small class="handle">${u.tapeout?.circuit ? '⛓ ' + esc(u.tapeout.circuit.label) : '@' + esc(u.username)}${u.tapeout?.vip ? ' · VIP' : ''}</small><div class="suggest-btns"><button class="btn" data-follow="${esc(u.username)}">Follow</button><button class="btn secondary" data-hide="${esc(u.username)}">Remove</button></div></div></div>`).join('') : '<p class="service-note">You’re following everyone. Invite friends to Khasi!</p>'}
+  return `<div class="rb-head"><h3>People to follow</h3><button class="textlink" data-view="search">See all</button></div>${users.length ? users.map((u) => `<div class="suggest"><button class="avatar big-ish" data-user="${esc(u.username)}">${face(u)}</button><div><button class="post-name" data-user="${esc(u.username)}">${esc(u.displayName)}</button><small class="handle">${u.tapeout?.circuit ? '⛓ ' + esc(u.tapeout.circuit.label) : '@' + esc(u.username)}${u.tapeout?.vip ? ' · VIP' : ''}</small><div class="suggest-btns"><button class="btn" data-follow="${esc(u.username)}">Follow</button><button class="btn secondary" data-hide="${esc(u.username)}">Remove</button></div></div></div>`).join('') : '<p class="service-note">You’re following everyone. Invite friends to Khasi!</p>'}
     <hr><div class="rb-head"><h3>Onchain Square</h3><button class="textlink" data-view="square">Open</button></div><p class="service-note">Public posts stored by TapeOut on X Layer. Holders post from their circuit; anyone can read.</p>`;
 }
 async function loadSocialFeed(path, version, before) {
@@ -626,7 +628,7 @@ async function userPage(username, version) {
   app.innerHTML = '<section class="page"><p class="page-intro">Loading profile…</p></section>';
   const { user: u } = await api('GET', `/api/users/${encodeURIComponent(username)}`);
   if (version !== routeID) return;
-  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top"><span class="avatar big" aria-hidden="true">${initials(u.displayName)}</span><div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b id="followers">${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><h2 class="sub">Posts</h2><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
+  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b id="followers">${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><h2 class="sub">Posts</h2><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
   bind();
   $$('[data-dm]').forEach((b) => { b.onclick = () => navigate('messages=' + b.dataset.dm); });
   if ($('#follow')) $('#follow').onclick = async () => {
@@ -706,12 +708,26 @@ function authPage(mode, version, next = '') {
   };
 }
 
+/** Centre-crop an image file to a square and re-encode it (WebP, or JPEG where WebP encoding is unavailable). */
+async function squareImage(file, size) {
+  if (file.size > 20 * 1024 * 1024) throw Error('That file is too large.');
+  const bmp = await createImageBitmap(file).catch(() => { throw Error('That file is not an image Khasi can read.'); });
+  const side = Math.min(bmp.width, bmp.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  canvas.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+  const encode = (type, q) => new Promise((r) => canvas.toBlob(r, type, q));
+  let blob = await encode('image/webp', 0.85);
+  if (!blob || blob.type !== 'image/webp') blob = await encode('image/jpeg', 0.85);
+  if (!blob) throw Error('Could not process that image.');
+  return blob;
+}
 async function settingsPage(version) {
   if (!me) return authPage('login', version, 'settings');
   const t = me.tapeout;
   const walletMatches = address && me.wallet && lower(address) === lower(me.wallet);
   app.innerHTML = `<section class="page"><div class="eyebrow"><span class="small-dot"></span> SETTINGS · @${esc(me.username)}</div><h1>Your <em>account.</em></h1><div class="create-layout"><div>
-    <form class="form-panel" id="profile-form"><h2>Profile</h2><div class="fields"><label class="field full">Display name<input name="displayName" maxlength="40" value="${esc(me.displayName)}"></label><label class="field full">Bio<textarea name="bio" maxlength="160" placeholder="Say something about yourself">${esc(me.bio)}</textarea></label></div><button class="btn" style="margin-top:18px">Save profile ↗</button></form>
+    <form class="form-panel" id="profile-form"><h2>Profile</h2><div class="avatar-edit"><span class="avatar big" id="avatar-preview">${face(me)}</span><div><label class="btn secondary" for="avatar-file">📷 ${me.avatar ? 'Change photo' : 'Upload photo'}</label><input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp" hidden>${me.avatar ? '<button type="button" class="textlink" id="avatar-remove">Remove photo</button>' : ''}<small class="service-note">JPEG, PNG or WebP. We crop it to a square.</small></div></div><div class="fields"><label class="field full">Display name<input name="displayName" maxlength="40" value="${esc(me.displayName)}"></label><label class="field full">Bio<textarea name="bio" maxlength="160" placeholder="Say something about yourself">${esc(me.bio)}</textarea></label></div><button class="btn" style="margin-top:18px">Save profile ↗</button></form>
     <form class="form-panel" id="pw-form" style="margin-top:20px"><h2>Password</h2><div class="fields"><label class="field">Current<input name="current" type="password" autocomplete="current-password" required></label><label class="field">New<input name="next" type="password" autocomplete="new-password" minlength="8" required></label><label class="field full">Repeat new password<input name="confirm" type="password" autocomplete="new-password" minlength="8" required></label></div><button class="btn secondary" style="margin-top:18px">Change password</button></form>
     <button class="wallet-option" id="logout" style="margin-top:20px">Log out</button></div>
     <aside><div class="form-panel"><h2>TapeOut identity</h2>${t ? `
@@ -725,6 +741,19 @@ async function settingsPage(version) {
       <p class="service-note" id="wallet-status" role="status"></p></div></aside></div></section>`;
   bind();
   const status = (m) => { if ($('#wallet-status')) $('#wallet-status').textContent = m; };
+  $('#avatar-file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      toast('Uploading your photo…');
+      const blob = await squareImage(file, 320);
+      const res = await fetch('/api/avatar', { method: 'POST', headers: { 'content-type': blob.type }, body: blob, credentials: 'same-origin' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Error(data.error || 'Upload failed.');
+      me = data.user; accountLabel(); toast('Profile photo updated.'); route();
+    } catch (err) { toast(err.message || 'That image could not be used.'); }
+  };
+  if ($('#avatar-remove')) $('#avatar-remove').onclick = async () => { try { me = (await api('POST', '/api/avatar/remove')).user; accountLabel(); toast('Photo removed.'); route(); } catch (err) { toast(err.message); } };
   $('#profile-form').onsubmit = async (e) => { e.preventDefault(); try { me = (await api('POST', '/api/profile', Object.fromEntries(new FormData(e.target)))).user; toast('Profile saved.'); accountLabel(); } catch (err) { toast(err.message); } };
   $('#pw-form').onsubmit = async (e) => { e.preventDefault(); if (e.target.elements.next.value !== e.target.elements.confirm.value) return toast('New passwords don’t match.'); try { await api('POST', '/api/password', Object.fromEntries(new FormData(e.target))); e.target.reset(); toast('Password changed. Other sessions were logged out.'); } catch (err) { toast(err.message); } };
   $('#logout').onclick = async () => { await api('POST', '/api/logout').catch(() => {}); me = null; unread = 0; accountLabel(); toast('Logged out.'); navigate('home'); };
@@ -787,14 +816,14 @@ async function showNotifications(anchor) {
   try {
     const r = await api('GET', '/api/notifications');
     const text = { like: 'liked your post', reply: 'replied to your post', follow: 'started following you' };
-    $('#popover').innerHTML = `<h3 class="pop-title">Notifications</h3>${r.notifications.length ? r.notifications.map((n) => `<button class="note ${n.at > r.seenAt ? 'new' : ''}" ${n.postId ? `data-open="${n.postId}"` : `data-user="${esc(n.user.username)}"`}><span class="avatar">${initials(n.user.displayName)}</span><span><b>${esc(n.user.displayName)}</b> ${text[n.kind]}${n.snippet ? `: “${esc(n.snippet)}”` : ''}<small>${esc(timeAgo(n.at))}</small></span></button>`).join('') : '<p class="service-note">Nothing yet. When people like, reply or follow, you’ll see it here.</p>'}`;
+    $('#popover').innerHTML = `<h3 class="pop-title">Notifications</h3>${r.notifications.length ? r.notifications.map((n) => `<button class="note ${n.at > r.seenAt ? 'new' : ''}" ${n.postId ? `data-open="${n.postId}"` : `data-user="${esc(n.user.username)}"`}><span class="avatar">${face(n.user)}</span><span><b>${esc(n.user.displayName)}</b> ${text[n.kind]}${n.snippet ? `: “${esc(n.snippet)}”` : ''}<small>${esc(timeAgo(n.at))}</small></span></button>`).join('') : '<p class="service-note">Nothing yet. When people like, reply or follow, you’ll see it here.</p>'}`;
     $$('#popover [data-open], #popover [data-user]').forEach((b) => { const go = b.dataset.open ? 'post=' + b.dataset.open : 'u=' + b.dataset.user; b.onclick = () => { closePopover(); navigate(go); }; });
     if (notes) { await api('POST', '/api/notifications/seen').catch(() => {}); notes = 0; accountLabel(); }
   } catch (e) { $('#popover').innerHTML = `<p class="service-note">${esc(e.message)}</p>`; }
 }
 function accountMenu(anchor) {
   if (!me) return navigate('login');
-  openPopover(anchor, `<button class="menu-item profile" id="m-profile"><span class="avatar">${initials(me.displayName)}</span><span><b>${esc(me.displayName)}</b><small>@${esc(me.username)} · see your profile</small></span></button><hr><button class="menu-item" id="m-settings">⚙️ Settings & TapeOut</button><button class="menu-item" id="m-logout">↪ Log out</button>`);
+  openPopover(anchor, `<button class="menu-item profile" id="m-profile"><span class="avatar">${face(me)}</span><span><b>${esc(me.displayName)}</b><small>@${esc(me.username)} · see your profile</small></span></button><hr><button class="menu-item" id="m-settings">⚙️ Settings & TapeOut</button><button class="menu-item" id="m-logout">↪ Log out</button>`);
   $('#m-profile').onclick = () => { closePopover(); navigate('u=' + me.username); };
   $('#m-settings').onclick = () => { closePopover(); navigate('settings'); };
   $('#m-logout').onclick = async () => { closePopover(); await api('POST', '/api/logout').catch(() => {}); me = null; unread = 0; notes = 0; accountLabel(); toast('Logged out.'); navigate('home'); route(); };

@@ -243,3 +243,26 @@ test('notifications and follow suggestions', async () => {
   assert.equal((await b.get('/api/suggestions')).data.users.length, 0, 'already-followed users are not suggested');
   assert.equal((await client(env).get('/api/notifications')).status, 401);
 });
+
+test('profile pictures: upload, serve, type checks, remove', async () => {
+  const env = envWith();
+  const a = client(env);
+  await a.post('/api/register', { username: 'pic', password: 'longenough' });
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+  const send = (body, cookie = a.cookie) => handleApi(new Request(ORIGIN + '/api/avatar', { method: 'POST', headers: { Origin: ORIGIN, Cookie: `${COOKIE}=${cookie}`, 'content-type': 'image/png' }, body }), env);
+  assert.equal((await send(new TextEncoder().encode('<svg onload=alert(1)>'))).status, 415, 'non-images refused whatever the claimed type');
+  assert.equal((await send(new Uint8Array(300 * 1024 + 1))).status, 413);
+  const ok = await send(png);
+  assert.equal(ok.status, 200);
+  const url = (await ok.json()).user.avatar;
+  assert.match(url, /^\/api\/avatar\/pic\?v=\d+$/);
+  const img = await handleApi(new Request(ORIGIN + url), env);
+  assert.equal(img.headers.get('Content-Type'), 'image/png');
+  assert.equal(img.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.deepEqual(new Uint8Array(await img.arrayBuffer()), png);
+  await a.post('/api/posts', { body: 'with face' });
+  assert.equal((await a.get('/api/feed')).data.posts[0].author.avatar, url);
+  assert.equal((await a.post('/api/avatar/remove')).data.user.avatar, null);
+  assert.equal((await handleApi(new Request(ORIGIN + '/api/avatar/pic'), env)).status, 404);
+  assert.equal((await handleApi(new Request(ORIGIN + '/api/avatar', { method: 'POST', headers: { Origin: ORIGIN }, body: png }), env)).status, 401);
+});

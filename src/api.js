@@ -62,6 +62,21 @@ function cookieValue(request, name) {
   }
   return null;
 }
+export const AVATAR_MAX_BYTES = 300 * 1024;
+async function readBytes(request, max) {
+  if (Number(request.headers.get('content-length') || 0) > max) fail(413, 'That picture is too large.');
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength > max) fail(413, 'That picture is too large.');
+  if (!buf.byteLength) fail(400, 'No picture received.');
+  return buf;
+}
+/** Identify an image by its first bytes (never by the client's claimed type). */
+export function imageType(b) {
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length > 12 && String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP') return 'image/webp';
+  return null;
+}
 async function readBody(request) {
   const len = Number(request.headers.get('content-length') || 0);
   if (len > 8192) fail(413, 'Request too large.');
@@ -92,10 +107,11 @@ async function currentUser(request, db) {
   return db.prepare('SELECT u.* FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ?').bind(await sha256(token), now()).first();
 }
 
+const avatarUrl = (u) => (u && u.avatar_at ? `/api/avatar/${u.username}?v=${u.avatar_at}` : null);
 export function publicUser(u, extra = {}) {
   if (!u) return null;
   return {
-    username: u.username, displayName: u.display_name, bio: u.bio, joined: u.created_at,
+    username: u.username, displayName: u.display_name, bio: u.bio, joined: u.created_at, avatar: avatarUrl(u),
     tapeout: u.wallet ? { circuits: u.circuits, vip: u.circuits >= VIP_MIN_CIRCUITS, circuit: u.circuit_name ? { name: u.circuit_name, label: u.circuit_label } : null, checkedAt: u.checked_at } : null,
     ...extra,
   };
@@ -103,7 +119,7 @@ export function publicUser(u, extra = {}) {
 const selfUser = (u) => publicUser(u, { wallet: u.wallet ? checksum(u.wallet) : null });
 
 const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, p.onchain_tx, p.onchain_from,
-  u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label,
+  u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at,
   (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM posts r WHERE r.parent_id = p.id AND r.deleted = 0) AS replies,
   EXISTS(SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?1) AS liked
@@ -113,18 +129,18 @@ function postOut(r) {
     id: r.id, parentId: r.parent_id, body: r.deleted ? '' : r.body, deleted: !!r.deleted, createdAt: r.created_at,
     likes: r.likes, replies: r.replies, liked: !!r.liked,
     onchain: r.onchain_tx ? { tx: r.onchain_tx, from: r.onchain_from } : null,
-    author: { username: r.username, displayName: r.display_name, tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
+    author: { username: r.username, displayName: r.display_name, avatar: avatarUrl(r), tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
   };
 }
 // Likes on my posts, replies to my posts and new followers, newest first. ?1 = my user id.
 const NOTIFICATIONS_SQL = `
-  SELECT 'like' AS kind, l.created_at AS t, u.username, u.display_name, p.id AS post_id, substr(p.body, 1, 90) AS snippet
+  SELECT 'like' AS kind, l.created_at AS t, u.username, u.display_name, u.avatar_at, p.id AS post_id, substr(p.body, 1, 90) AS snippet
     FROM likes l JOIN posts p ON p.id = l.post_id JOIN users u ON u.id = l.user_id WHERE p.user_id = ?1 AND l.user_id != ?1 AND p.deleted = 0
   UNION ALL
-  SELECT 'reply', r.created_at, u.username, u.display_name, r.id, substr(r.body, 1, 90)
+  SELECT 'reply', r.created_at, u.username, u.display_name, u.avatar_at, r.id, substr(r.body, 1, 90)
     FROM posts r JOIN posts p ON p.id = r.parent_id JOIN users u ON u.id = r.user_id WHERE p.user_id = ?1 AND r.user_id != ?1 AND r.deleted = 0
   UNION ALL
-  SELECT 'follow', f.created_at, u.username, u.display_name, NULL, NULL
+  SELECT 'follow', f.created_at, u.username, u.display_name, u.avatar_at, NULL, NULL
     FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ?1`;
 const beforeId = (url) => { const b = Number(url.searchParams.get('before')); return Number.isSafeInteger(b) && b > 0 ? b : 2 ** 53; };
 const PAGE = 30;
@@ -220,11 +236,39 @@ export async function handleApi(request, env) {
       return json({ user: selfUser(row) });
     }
 
+    // ----- profile pictures -----
+    if (seg[0] === 'avatar' && seg[1] && seg.length === 2 && method === 'GET') {
+      const row = await db.prepare('SELECT a.mime, a.data FROM avatars a JOIN users u ON u.id = a.user_id WHERE u.username = ? COLLATE NOCASE').bind(seg[1]).first();
+      if (!row) fail(404, 'No picture.');
+      const bytes = Uint8Array.from(atob(row.data), (c) => c.charCodeAt(0));
+      return new Response(bytes, { headers: { 'Content-Type': row.mime, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline' } });
+    }
+    if (path === '/api/avatar' && method === 'POST') {
+      need();
+      if (!(await allow(db, 'avatar:' + me.id, 20, 3600))) fail(429, 'You changed your picture a lot. Try again later.');
+      const bytes = new Uint8Array(await readBytes(request, AVATAR_MAX_BYTES));
+      const mime = imageType(bytes);
+      if (!mime) fail(415, 'Upload a JPEG, PNG or WebP image.');
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const t = now();
+      await db.batch([
+        db.prepare('INSERT INTO avatars(user_id, mime, data, updated_at) VALUES(?1, ?2, ?3, ?4) ON CONFLICT(user_id) DO UPDATE SET mime = ?2, data = ?3, updated_at = ?4').bind(me.id, mime, btoa(bin), t),
+        db.prepare('UPDATE users SET avatar_at = ? WHERE id = ?').bind(t, me.id),
+      ]);
+      return json({ user: selfUser({ ...me, avatar_at: t }) });
+    }
+    if (path === '/api/avatar/remove' && method === 'POST') {
+      need();
+      await db.batch([db.prepare('DELETE FROM avatars WHERE user_id = ?').bind(me.id), db.prepare('UPDATE users SET avatar_at = NULL WHERE id = ?').bind(me.id)]);
+      return json({ user: selfUser({ ...me, avatar_at: null }) });
+    }
+
     // ----- notifications and suggestions -----
     if (path === '/api/notifications' && method === 'GET') {
       need();
       const r = await db.prepare(`SELECT * FROM (${NOTIFICATIONS_SQL}) ORDER BY t DESC LIMIT 50`).bind(me.id).all();
-      return json({ seenAt: me.notif_seen_at || 0, notifications: r.results.map((n) => ({ kind: n.kind, at: n.t, postId: n.post_id, snippet: n.snippet, user: { username: n.username, displayName: n.display_name } })) });
+      return json({ seenAt: me.notif_seen_at || 0, notifications: r.results.map((n) => ({ kind: n.kind, at: n.t, postId: n.post_id, snippet: n.snippet, user: { username: n.username, displayName: n.display_name, avatar: avatarUrl(n) } })) });
     }
     if (path === '/api/notifications/seen' && method === 'POST') {
       need();
@@ -344,12 +388,12 @@ export async function handleApi(request, env) {
     if (path === '/api/messages' && method === 'GET') {
       need();
       const r = await db.prepare(
-        `SELECT u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, m.body, m.created_at, m.sender_id,
+        `SELECT u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, m.body, m.created_at, m.sender_id,
            (SELECT COUNT(*) FROM messages x WHERE x.sender_id = u.id AND x.recipient_id = ?1 AND x.read_at IS NULL) AS unread
          FROM (SELECT CASE WHEN sender_id = ?1 THEN recipient_id ELSE sender_id END AS other, MAX(id) AS last FROM messages WHERE sender_id = ?1 OR recipient_id = ?1 GROUP BY other) c
          JOIN messages m ON m.id = c.last JOIN users u ON u.id = c.other ORDER BY c.last DESC LIMIT 100`,
       ).bind(me.id).all();
-      return json({ conversations: r.results.map((c) => ({ user: publicUser({ username: c.username, display_name: c.display_name, bio: '', created_at: 0, wallet: c.wallet, circuits: c.circuits, circuit_name: c.circuit_name, circuit_label: c.circuit_label }), last: { body: c.body, createdAt: c.created_at, mine: c.sender_id === me.id }, unread: c.unread })) });
+      return json({ conversations: r.results.map((c) => ({ user: publicUser({ username: c.username, display_name: c.display_name, bio: '', created_at: 0, wallet: c.wallet, circuits: c.circuits, circuit_name: c.circuit_name, circuit_label: c.circuit_label, avatar_at: c.avatar_at }), last: { body: c.body, createdAt: c.created_at, mine: c.sender_id === me.id }, unread: c.unread })) });
     }
     if (seg[0] === 'messages' && seg[1]) {
       need();
