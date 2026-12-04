@@ -1,8 +1,21 @@
-# Khasi — the social app for TapeOut holders
+# Khasi — a free social app, built on TapeOut
 
-**Your circuit is your membership card.** Khasi is a holders-only social app built on TapeOut's messaging layer (TapeSend, TAP-10) on X Layer mainnet. Hold a TapeOut circuit to post; hold 3 or more to enter the VIP Lounge.
+**Say it. Own it.** Anyone can sign up with a username and password, then post, reply, like, follow and send direct messages. TapeOut holders can optionally link their wallet to get a verified circuit badge on their posts, VIP status at 3+ circuits, and the option to publish posts onchain as TapeSend messages on X Layer.
 
 Live: https://khasi.hoymick240.workers.dev/
+
+## Accounts and social (Khasi server, Cloudflare D1)
+
+- **Accounts:** usernames are 3–20 letters, numbers or underscores, and passwords at least 8 characters. Passwords are stored only as salted PBKDF2-SHA256 hashes (100,000 iterations).
+- **Sessions:** random 256-bit tokens in `__Host-` HttpOnly, Secure, SameSite=Lax cookies; only their SHA-256 is stored. Changing your password logs out other sessions.
+- **Abuse limits:** POSTs must come from the same origin, and sign-ups, logins, posts, follows and messages are rate-limited.
+- **Content:** posts (500 characters) with replies and likes. Feeds are For you, Following and VIP. Profiles have a bio, follower counts, follow and message buttons. Direct messages show unread counts. You can search for users.
+- **Wallet link (optional):** sign one free message (`personal_sign`). The server recovers the signer, counts the wallet's TapeOut circuits on X Layer itself, and only lets you show a circuit badge your wallet actually holds. One wallet per account.
+- **Onchain copies:** a holder can tick "Also publish onchain". The browser sends the TapeSend message from the holder's circuit. The server only marks the post "onchain" after it finds, in the confirmed receipt, a hub `Sent` log to the Square from that circuit's container, sent by the linked wallet and carrying exactly the same text.
+
+Direct messages are stored on Khasi's server, not onchain.
+
+## Onchain section (TapeOut, X Layer)
 
 ## What it does
 
@@ -43,11 +56,11 @@ npm run deploy         # build and deploy with Wrangler
 npm run build:deweb    # single-file index.html for publishing on TapeOut itself
 ```
 
-Layout: `src/social.js` is the TapeOut layer (membership, boards, inbox, profiles, sending); `src/app.js` is the UI; `src/server.js` only serves the page; `src/wallet-session.js` scopes wallet events to the chosen provider.
+Layout: `src/api.js` is the accounts/social API (D1, schema in `migrations/0002_social.sql`); `src/social.js` is the TapeOut layer (membership, boards, inbox, profiles, sending); `src/app.js` is the UI; `src/server.js` serves the page and the API; `src/wallet-session.js` scopes wallet events to the chosen provider. Apply the schema with `npm run migrate`. `npm run dev` uses an in-memory SQLite stand-in for D1.
 
 ## Limits
 
-- The holders-only gate is in the app. TapeSend data on X Layer is public to anyone reading the chain.
+- Onchain boards are public to anyone reading X Layer; the holder gate for posting there is enforced by the TapeOut hub itself.
 - Circuit discovery scans IDs 1–300 on up to 12 processors where the wallet holds circuits. Any other circuit can be typed by name.
 - Khasi reads X Layer only. TAP-10 suggests reading inboxes on every active chain.
 - No independent security audit.

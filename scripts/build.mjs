@@ -26,7 +26,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     .replace('<link rel="stylesheet" href="style.css">', () => '<style>' + inlineFontCss(fs.readFileSync('dist/style.css', 'utf8')) + '</style>')
     .replace('<script src="app.js"></script>', () => '<script>' + fs.readFileSync('dist/app.js', 'utf8').replace(/<\/script/gi, '<\\/script') + '</script>');
   fs.mkdirSync('dist/server', { recursive: true });
-  await build({ entryPoints: ['src/server.js'], bundle: true, minify: true, format: 'esm', outfile: 'dist/server/index.js', target: 'es2022', legalComments: 'none', define: { APP_HTML: JSON.stringify(html) } });
+  await build({ entryPoints: ['src/server.js'], bundle: true, minify: true, format: 'esm', outfile: 'dist/server/index.js', target: 'es2022', legalComments: 'none', external: ['node:*'], define: { APP_HTML: JSON.stringify(html) } });
   fs.copyFileSync('dist/server/index.js', 'cloudflare-worker.mjs');
   console.log(`Built Worker and browser app (${(fs.statSync('dist/app.js').size / 1024).toFixed(0)} KiB app). Accepted extra hubs: ${acceptHubs.length ? acceptHubs.join(', ') : 'none'}.`);
 }

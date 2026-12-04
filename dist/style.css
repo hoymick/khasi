@@ -117,3 +117,56 @@ dialog::backdrop{background:rgba(5,6,10,.55);-webkit-backdrop-filter:blur(10px);
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){header,.notice,.card,.form-panel,.post,.info-box,.stat,.site-box,.bottom-cta,.strip,.empty,dialog{background:rgba(20,22,30,.92)!important}}
 @media(prefers-reduced-motion:reduce){body::before{animation:none}}
 @media(max-width:650px){header{top:8px;border-radius:24px;height:auto;padding:12px 14px;width:calc(100% - 16px)}.notice{border-radius:16px;margin:10px 8px 0}.strip{border-radius:24px}.nav{padding:8px 8px}.post{padding:18px}}
+
+/* Social layout */
+.feed-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:32px;align-items:start}
+.section.feed-layout{display:block}
+.page.narrow{max-width:760px;margin:0 auto}
+.side{position:sticky;top:110px;display:flex;flex-direction:column;gap:0}
+.composer-row{display:flex;gap:14px;align-items:flex-start}
+.composer-row textarea{flex:1;min-height:90px;background:rgba(0,0,0,.28);border:1px solid var(--glass-border);border-radius:14px;color:white;padding:14px;resize:vertical;outline:none}
+.composer-row textarea:focus{border-color:rgba(199,255,0,.7);box-shadow:0 0 0 4px rgba(199,255,0,.12)}
+.composer-foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:12px}
+.composer-foot small{color:var(--muted)}
+.onchain-opt{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:14px;font-size:13px;color:#ddd}
+.onchain-opt small{width:100%;color:var(--muted);font-size:11px;padding-left:26px}
+.name-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.handle{color:var(--muted);font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(199,255,0,.45);background:rgba(199,255,0,.1);color:#e9ffa3;border-radius:999px;padding:2px 9px;font-size:11px;font-family:var(--font)}
+button.chip:hover{background:rgba(199,255,0,.2)}
+.avatar{border:0;cursor:pointer;font-weight:700}
+.avatar.big{width:84px;height:84px;font-size:32px}
+.post-body.clickable{cursor:pointer}
+.act{background:none;border:0;color:#bbb;font-size:14px;padding:8px 10px;border-radius:999px;display:inline-flex;gap:6px;align-items:center}
+.act:hover{background:rgba(255,255,255,.08);color:white}
+.act.on{color:#ff6fae}
+.act.chain{color:var(--lime);font-size:12px}
+.act.subtle{margin-left:auto;color:#777;font-size:12px}
+.post-foot{gap:6px;padding-top:8px}
+.badge.count{background:#ff4d8d;color:white;border-radius:999px;padding:2px 7px;margin-left:4px}
+.sub{font-size:23px;margin:32px 0 6px}
+.feed.parent{opacity:.75;margin-bottom:-6px}
+.profile-card{padding:30px}
+.profile-top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.profile-actions{display:flex;gap:10px;flex-wrap:wrap}
+.profile-actions .btn{padding:11px 18px;font-size:15px}
+.profile-name{font-size:38px!important;margin-top:16px!important}
+.profile-badges{margin:10px 0}
+.profile-stats{display:flex;flex-wrap:wrap;gap:18px;margin-top:16px;font-size:14px;color:#ddd}
+.convo{display:block;width:100%;text-align:left;color:white;cursor:pointer;position:relative}
+.convo .badge.count{position:absolute;right:18px;top:18px}
+.thread{display:flex;flex-direction:column;gap:10px;margin:18px 0;max-height:58vh;overflow-y:auto;padding:6px}
+.bubble{max-width:78%;align-self:flex-start;background:rgba(255,255,255,.08);border:1px solid var(--glass-border);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-radius:18px 18px 18px 6px;padding:10px 14px}
+.bubble.mine{align-self:flex-end;background:linear-gradient(135deg,rgba(216,255,61,.9),rgba(166,224,0,.85));color:#080808;border-radius:18px 18px 6px 18px}
+.bubble p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5}
+.bubble small{display:block;font-size:10px;opacity:.6;margin-top:4px}
+.chat-head{padding:16px 20px;margin-top:12px}
+.chat-head .post-head{margin:0}
+.auth{display:grid;place-items:center}
+.auth-card{width:100%;max-width:460px}
+.auth-card h1{font-size:42px!important}
+.account-btn{padding:10px 20px;font-size:15px;gap:6px}
+.wallet-small{padding:9px 14px;font-size:13px}
+.onchain-tabs{margin:0 0 24px}
+@media(max-width:950px){.feed-layout{grid-template-columns:1fr}.side{position:static}}
+@media(max-width:650px){.profile-name{font-size:30px!important}.account-btn{padding:8px 14px;font-size:13px}.wallet-small{display:none}.bubble{max-width:90%}}

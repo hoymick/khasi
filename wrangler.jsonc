@@ -2,5 +2,14 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "khasi",
   "main": "cloudflare-worker.mjs",
-  "compatibility_date": "2026-11-16"
+  "compatibility_date": "2026-11-16",
+  "triggers": { "crons": ["17 3 * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "khasi-auth",
+      "database_id": "fbe9ea15-f570-4bc8-9fd3-711da5c4b153",
+      "migrations_dir": "migrations"
+    }
+  ]
 }

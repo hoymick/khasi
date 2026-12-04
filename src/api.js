@@ -1,0 +1,435 @@
+// Khasi accounts and social API, backed by Cloudflare D1.
+// Passwords: PBKDF2-SHA256 with a per-user salt. Sessions: random tokens, only their SHA-256 is stored.
+import { personalMessageHash, recoverAddress } from './vendor/tapekit/send/module/src/keys.js';
+import { createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
+import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
+
+export const COOKIE = '__Host-khasi_s';
+export const LIMITS = Object.freeze({ username: [3, 20], password: [8, 200], displayName: 40, bio: 160, post: 500, message: 1000 });
+export const PBKDF2_ITERATIONS = 100_000;
+const SESSION_SECONDS = 30 * 86400;
+const SENT_TOPIC = '0xd75bb8082dd3ae8bb88682115ee1412a8e8051cc81d0e4c01dc3b06c0cf61020';
+const RESERVED = new Set(['admin', 'administrator', 'khasi', 'tapeout', 'support', 'root', 'system', 'api', 'login', 'register', 'settings', 'messages', 'onchain', 'square', 'lounge', 'me', 'help', 'moderator', 'official']);
+
+const enc = new TextEncoder();
+const now = () => Math.floor(Date.now() / 1000);
+const hex = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const randomHex = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const lower = (s) => String(s || '').toLowerCase();
+
+export class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const fail = (status, message) => { throw new ApiError(status, message); };
+
+export async function hashPassword(password, salt = randomHex(16), iterations = PBKDF2_ITERATIONS) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations }, key, 256);
+  return { hash: hex(bits), salt, iterations };
+}
+function sameText(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+// Plain text in, plain text out: strip control characters except newlines and tabs, trim, cap length.
+function cleanText(value, max, { multiline = true, field = 'Text' } = {}) {
+  let s = String(value ?? '').normalize('NFC').replace(/\r\n?/g, '\n');
+  s = s.replace(multiline ? /[\u0000-\u0008\u000B-\u001F\u007F]/g : /[\u0000-\u001F\u007F]/g, '');
+  s = s.replace(/[‪-‮⁦-⁩‎‏؜]/g, '').trim();
+  if (multiline) s = s.replace(/\n{4,}/g, '\n\n\n');
+  if ([...s].length > max) fail(400, `${field} is too long (max ${max} characters).`);
+  return s;
+}
+export function validUsername(u) {
+  const s = String(u || '').trim();
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(s)) fail(400, 'Usernames are 3–20 letters, numbers or underscores.');
+  if (RESERVED.has(s.toLowerCase())) fail(400, 'That username is reserved.');
+  return s;
+}
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } });
+}
+const sessionCookie = (token, maxAge) => `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+function cookieValue(request, name) {
+  for (const part of (request.headers.get('Cookie') || '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return null;
+}
+async function readBody(request) {
+  const len = Number(request.headers.get('content-length') || 0);
+  if (len > 8192) fail(413, 'Request too large.');
+  const text = await request.text();
+  if (text.length > 8192) fail(413, 'Request too large.');
+  try { return text ? JSON.parse(text) : {}; } catch { fail(400, 'Bad request.'); }
+}
+
+/** Fixed-window counter in D1. Returns false when the limit is used up. */
+async function allow(db, key, limit, seconds) {
+  const t = now();
+  const row = await db.prepare(
+    `INSERT INTO limits(key, count, expires) VALUES(?1, 1, ?2)
+     ON CONFLICT(key) DO UPDATE SET count = CASE WHEN expires <= ?3 THEN 1 ELSE count + 1 END, expires = CASE WHEN expires <= ?3 THEN ?2 ELSE expires END
+     RETURNING count`,
+  ).bind(key, t + seconds, t).first();
+  return !row || row.count <= limit;
+}
+
+async function startSession(db, userId) {
+  const token = randomHex(32);
+  await db.prepare('INSERT INTO user_sessions(token_hash, user_id, expires) VALUES(?, ?, ?)').bind(await sha256(token), userId, now() + SESSION_SECONDS).run();
+  return token;
+}
+async function currentUser(request, db) {
+  const token = cookieValue(request, COOKIE);
+  if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
+  return db.prepare('SELECT u.* FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ?').bind(await sha256(token), now()).first();
+}
+
+export function publicUser(u, extra = {}) {
+  if (!u) return null;
+  return {
+    username: u.username, displayName: u.display_name, bio: u.bio, joined: u.created_at,
+    tapeout: u.wallet ? { circuits: u.circuits, vip: u.circuits >= VIP_MIN_CIRCUITS, circuit: u.circuit_name ? { name: u.circuit_name, label: u.circuit_label } : null, checkedAt: u.checked_at } : null,
+    ...extra,
+  };
+}
+const selfUser = (u) => publicUser(u, { wallet: u.wallet ? checksum(u.wallet) : null });
+
+const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, p.onchain_tx, p.onchain_from,
+  u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label,
+  (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
+  (SELECT COUNT(*) FROM posts r WHERE r.parent_id = p.id AND r.deleted = 0) AS replies,
+  EXISTS(SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?1) AS liked
+  FROM posts p JOIN users u ON u.id = p.user_id`;
+function postOut(r) {
+  return {
+    id: r.id, parentId: r.parent_id, body: r.deleted ? '' : r.body, deleted: !!r.deleted, createdAt: r.created_at,
+    likes: r.likes, replies: r.replies, liked: !!r.liked,
+    onchain: r.onchain_tx ? { tx: r.onchain_tx, from: r.onchain_from } : null,
+    author: { username: r.username, displayName: r.display_name, tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
+  };
+}
+const beforeId = (url) => { const b = Number(url.searchParams.get('before')); return Number.isSafeInteger(b) && b > 0 ? b : 2 ** 53; };
+const PAGE = 30;
+
+async function userByName(db, username) {
+  if (!/^[a-zA-Z0-9_]{1,20}$/.test(username || '')) return null;
+  return db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').bind(username).first();
+}
+
+/**
+ * Route one /api request. `env.DB` is the D1 database; `env.khasi` may supply a TapeOut client (tests).
+ */
+export async function handleApi(request, env) {
+  const db = env.DB;
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '');
+  const method = request.method;
+  try {
+    if (!db) fail(503, 'Accounts are not set up yet.');
+    if (method === 'POST') {
+      const origin = request.headers.get('Origin');
+      if (origin !== url.origin) fail(403, 'Request origin was rejected.');
+    } else if (method !== 'GET') fail(405, 'Method not allowed.');
+    const me = await currentUser(request, db);
+    const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    const need = () => me || fail(401, 'Log in first.');
+    const seg = path.split('/').slice(2); // ['api', ...] -> after 'api'
+
+    // ----- accounts -----
+    if (path === '/api/me' && method === 'GET') {
+      if (!me) return json({ user: null });
+      const unread = await db.prepare('SELECT COUNT(*) AS n FROM messages WHERE recipient_id = ? AND read_at IS NULL').bind(me.id).first();
+      return json({ user: selfUser(me), unread: unread.n });
+    }
+    if (path === '/api/register' && method === 'POST') {
+      const b = await readBody(request);
+      const username = validUsername(b.username);
+      const password = String(b.password || '');
+      if (password.length < LIMITS.password[0] || password.length > LIMITS.password[1]) fail(400, `Passwords need at least ${LIMITS.password[0]} characters.`);
+      if (password.toLowerCase().includes(username.toLowerCase())) fail(400, 'Your password must not contain your username.');
+      const displayName = cleanText(b.displayName || username, LIMITS.displayName, { multiline: false, field: 'Display name' }) || username;
+      if (!(await allow(db, 'register:' + ip, 10, 3600))) fail(429, 'Too many sign-ups from this network. Try again later.');
+      if (await userByName(db, username)) fail(409, 'That username is taken.');
+      const { hash, salt, iterations } = await hashPassword(password);
+      let row;
+      try {
+        row = await db.prepare('INSERT INTO users(username, display_name, pass_hash, pass_salt, pass_iter, created_at) VALUES(?, ?, ?, ?, ?, ?) RETURNING *').bind(username, displayName, hash, salt, iterations, now()).first();
+      } catch { fail(409, 'That username is taken.'); }
+      const token = await startSession(db, row.id);
+      return json({ user: selfUser(row) }, 201, { 'Set-Cookie': sessionCookie(token, SESSION_SECONDS) });
+    }
+    if (path === '/api/login' && method === 'POST') {
+      const b = await readBody(request);
+      const username = String(b.username || '').trim();
+      const password = String(b.password || '');
+      if (!(await allow(db, 'login-ip:' + ip, 50, 3600)) || !(await allow(db, 'login-user:' + username.toLowerCase(), 10, 900))) fail(429, 'Too many attempts. Wait a few minutes and try again.');
+      const u = await userByName(db, username);
+      const check = await hashPassword(password, u ? u.pass_salt : 'no-such-user-salt', u ? u.pass_iter : PBKDF2_ITERATIONS);
+      if (!u || !sameText(check.hash, u.pass_hash)) fail(401, 'Wrong username or password.');
+      const token = await startSession(db, u.id);
+      return json({ user: selfUser(u) }, 200, { 'Set-Cookie': sessionCookie(token, SESSION_SECONDS) });
+    }
+    if (path === '/api/logout' && method === 'POST') {
+      const token = cookieValue(request, COOKIE);
+      if (token && /^[0-9a-f]{64}$/.test(token)) await db.prepare('DELETE FROM user_sessions WHERE token_hash = ?').bind(await sha256(token)).run();
+      return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
+    }
+    if (path === '/api/password' && method === 'POST') {
+      need();
+      const b = await readBody(request);
+      if (!(await allow(db, 'password:' + me.id, 10, 3600))) fail(429, 'Too many attempts. Try again later.');
+      const check = await hashPassword(String(b.current || ''), me.pass_salt, me.pass_iter);
+      if (!sameText(check.hash, me.pass_hash)) fail(401, 'Your current password is wrong.');
+      const next = String(b.next || '');
+      if (next.length < LIMITS.password[0] || next.length > LIMITS.password[1]) fail(400, `Passwords need at least ${LIMITS.password[0]} characters.`);
+      const { hash, salt, iterations } = await hashPassword(next);
+      await db.batch([
+        db.prepare('UPDATE users SET pass_hash = ?, pass_salt = ?, pass_iter = ? WHERE id = ?').bind(hash, salt, iterations, me.id),
+        db.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(me.id),
+      ]);
+      const token = await startSession(db, me.id);
+      return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(token, SESSION_SECONDS) });
+    }
+    if (path === '/api/profile' && method === 'POST') {
+      need();
+      const b = await readBody(request);
+      const displayName = cleanText(b.displayName, LIMITS.displayName, { multiline: false, field: 'Display name' }) || me.username;
+      const bio = cleanText(b.bio, LIMITS.bio, { field: 'Bio' });
+      const row = await db.prepare('UPDATE users SET display_name = ?, bio = ? WHERE id = ? RETURNING *').bind(displayName, bio, me.id).first();
+      return json({ user: selfUser(row) });
+    }
+
+    // ----- users -----
+    if (path === '/api/search' && method === 'GET') {
+      const q = String(url.searchParams.get('q') || '').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 20);
+      if (!q) return json({ users: [] });
+      const r = await db.prepare("SELECT * FROM users WHERE username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' ORDER BY circuits DESC, id LIMIT 20").bind(q.replace(/_/g, '\\_') + '%', '%' + q.replace(/_/g, '\\_') + '%').all();
+      return json({ users: r.results.map((u) => publicUser(u)) });
+    }
+    if (seg[0] === 'users' && seg[1]) {
+      const u = await userByName(db, seg[1]);
+      if (!u) fail(404, 'No such user.');
+      if (seg.length === 2 && method === 'GET') {
+        const [followers, following, posts, isFollowing, followsYou] = await Promise.all([
+          db.prepare('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?').bind(u.id).first(),
+          db.prepare('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?').bind(u.id).first(),
+          db.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND deleted = 0').bind(u.id).first(),
+          me ? db.prepare('SELECT 1 AS y FROM follows WHERE follower_id = ? AND followee_id = ?').bind(me.id, u.id).first() : null,
+          me ? db.prepare('SELECT 1 AS y FROM follows WHERE follower_id = ? AND followee_id = ?').bind(u.id, me.id).first() : null,
+        ]);
+        return json({ user: publicUser(u, { followers: followers.n, following: following.n, posts: posts.n, isFollowing: !!isFollowing, followsYou: !!followsYou, isMe: !!me && me.id === u.id }) });
+      }
+      if (seg[2] === 'posts' && method === 'GET') {
+        const r = await db.prepare(`${POST_SELECT} WHERE p.user_id = ?2 AND p.deleted = 0 AND p.id < ?3 ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, u.id, beforeId(url)).all();
+        return json({ posts: r.results.map(postOut) });
+      }
+      if (seg[2] === 'follow' && method === 'POST') {
+        need();
+        if (u.id === me.id) fail(400, 'You can’t follow yourself.');
+        const b = await readBody(request);
+        if (b.follow === false) await db.prepare('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?').bind(me.id, u.id).run();
+        else {
+          if (!(await allow(db, 'follow:' + me.id, 200, 3600))) fail(429, 'Slow down a little.');
+          await db.prepare('INSERT OR IGNORE INTO follows(follower_id, followee_id, created_at) VALUES(?, ?, ?)').bind(me.id, u.id, now()).run();
+        }
+        return json({ ok: true, following: b.follow !== false });
+      }
+    }
+
+    // ----- posts -----
+    if (path === '/api/feed' && method === 'GET') {
+      const scope = url.searchParams.get('scope');
+      if (scope === 'following') {
+        need();
+        const r = await db.prepare(`${POST_SELECT} WHERE p.parent_id IS NULL AND p.deleted = 0 AND p.id < ?2 AND (p.user_id = ?1 OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ?1)) ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me.id, beforeId(url)).all();
+        return json({ posts: r.results.map(postOut) });
+      }
+      if (scope === 'vip') {
+        const r = await db.prepare(`${POST_SELECT} WHERE p.parent_id IS NULL AND p.deleted = 0 AND p.id < ?2 AND u.wallet IS NOT NULL AND u.circuits >= ${VIP_MIN_CIRCUITS} ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, beforeId(url)).all();
+        return json({ posts: r.results.map(postOut) });
+      }
+      const r = await db.prepare(`${POST_SELECT} WHERE p.parent_id IS NULL AND p.deleted = 0 AND p.id < ?2 ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, beforeId(url)).all();
+      return json({ posts: r.results.map(postOut) });
+    }
+    if (path === '/api/posts' && method === 'POST') {
+      need();
+      const b = await readBody(request);
+      const body = cleanText(b.body, LIMITS.post, { field: 'Post' });
+      if (!body) fail(400, 'Write something first.');
+      let parentId = null;
+      if (b.parentId !== undefined && b.parentId !== null) {
+        parentId = Number(b.parentId);
+        const parent = Number.isSafeInteger(parentId) ? await db.prepare('SELECT id, deleted FROM posts WHERE id = ?').bind(parentId).first() : null;
+        if (!parent || parent.deleted) fail(404, 'That post no longer exists.');
+      }
+      if (!(await allow(db, 'post:' + me.id, 30, 600))) fail(429, 'You’re posting very fast. Take a short break.');
+      const row = await db.prepare('INSERT INTO posts(user_id, parent_id, body, created_at) VALUES(?, ?, ?, ?) RETURNING id').bind(me.id, parentId, body, now()).first();
+      const full = await db.prepare(`${POST_SELECT} WHERE p.id = ?2`).bind(me.id, row.id).first();
+      return json({ post: postOut(full) }, 201);
+    }
+    if (seg[0] === 'posts' && seg[1]) {
+      const id = Number(seg[1]);
+      if (!Number.isSafeInteger(id)) fail(404, 'No such post.');
+      const post = await db.prepare(`${POST_SELECT} WHERE p.id = ?2`).bind(me ? me.id : 0, id).first();
+      if (!post) fail(404, 'No such post.');
+      if (seg.length === 2 && method === 'GET') {
+        const replies = await db.prepare(`${POST_SELECT} WHERE p.parent_id = ?2 AND p.deleted = 0 ORDER BY p.id ASC LIMIT 200`).bind(me ? me.id : 0, id).all();
+        const parent = post.parent_id ? await db.prepare(`${POST_SELECT} WHERE p.id = ?2`).bind(me ? me.id : 0, post.parent_id).first() : null;
+        return json({ post: postOut(post), parent: parent ? postOut(parent) : null, replies: replies.results.map(postOut) });
+      }
+      if (seg[2] === 'like' && method === 'POST') {
+        need();
+        if (post.deleted) fail(404, 'That post no longer exists.');
+        const b = await readBody(request);
+        if (b.like === false) await db.prepare('DELETE FROM likes WHERE user_id = ? AND post_id = ?').bind(me.id, id).run();
+        else await db.prepare('INSERT OR IGNORE INTO likes(user_id, post_id, created_at) VALUES(?, ?, ?)').bind(me.id, id, now()).run();
+        const n = await db.prepare('SELECT COUNT(*) AS n FROM likes WHERE post_id = ?').bind(id).first();
+        return json({ liked: b.like !== false, likes: n.n });
+      }
+      if (seg[2] === 'delete' && method === 'POST') {
+        need();
+        if (post.username.toLowerCase() !== me.username.toLowerCase()) fail(403, 'You can only delete your own posts.');
+        await db.prepare('UPDATE posts SET deleted = 1, body = \'\' WHERE id = ?').bind(id).run();
+        return json({ ok: true });
+      }
+      if (seg[2] === 'onchain' && method === 'POST') {
+        need();
+        if (post.username.toLowerCase() !== me.username.toLowerCase()) fail(403, 'Not your post.');
+        if (post.onchain_tx) return json({ onchain: { tx: post.onchain_tx, from: post.onchain_from } });
+        const b = await readBody(request);
+        const proof = await verifyOnchainCopy(env, me, post.body, String(b.tx || ''));
+        await db.prepare('UPDATE posts SET onchain_tx = ?, onchain_from = ? WHERE id = ?').bind(proof.tx, proof.from, id).run();
+        return json({ onchain: { tx: proof.tx, from: proof.from } });
+      }
+    }
+
+    // ----- direct messages -----
+    if (path === '/api/messages' && method === 'GET') {
+      need();
+      const r = await db.prepare(
+        `SELECT u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, m.body, m.created_at, m.sender_id,
+           (SELECT COUNT(*) FROM messages x WHERE x.sender_id = u.id AND x.recipient_id = ?1 AND x.read_at IS NULL) AS unread
+         FROM (SELECT CASE WHEN sender_id = ?1 THEN recipient_id ELSE sender_id END AS other, MAX(id) AS last FROM messages WHERE sender_id = ?1 OR recipient_id = ?1 GROUP BY other) c
+         JOIN messages m ON m.id = c.last JOIN users u ON u.id = c.other ORDER BY c.last DESC LIMIT 100`,
+      ).bind(me.id).all();
+      return json({ conversations: r.results.map((c) => ({ user: publicUser({ username: c.username, display_name: c.display_name, bio: '', created_at: 0, wallet: c.wallet, circuits: c.circuits, circuit_name: c.circuit_name, circuit_label: c.circuit_label }), last: { body: c.body, createdAt: c.created_at, mine: c.sender_id === me.id }, unread: c.unread })) });
+    }
+    if (seg[0] === 'messages' && seg[1]) {
+      need();
+      const other = await userByName(db, seg[1]);
+      if (!other) fail(404, 'No such user.');
+      if (method === 'GET') {
+        const after = Number(url.searchParams.get('after')) || 0;
+        const r = await db.prepare('SELECT id, sender_id, body, created_at FROM messages WHERE ((sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)) AND id > ?3 ORDER BY id DESC LIMIT 200').bind(me.id, other.id, after).all();
+        await db.prepare('UPDATE messages SET read_at = ? WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL').bind(now(), other.id, me.id).run();
+        return json({ user: publicUser(other), messages: r.results.reverse().map((m) => ({ id: m.id, body: m.body, createdAt: m.created_at, mine: m.sender_id === me.id })) });
+      }
+      if (method === 'POST') {
+        if (other.id === me.id) fail(400, 'You can’t message yourself.');
+        const b = await readBody(request);
+        const body = cleanText(b.body, LIMITS.message, { field: 'Message' });
+        if (!body) fail(400, 'Write a message first.');
+        if (!(await allow(db, 'dm:' + me.id, 60, 600))) fail(429, 'You’re sending messages very fast. Take a short break.');
+        const row = await db.prepare('INSERT INTO messages(sender_id, recipient_id, body, created_at) VALUES(?, ?, ?, ?) RETURNING id, created_at').bind(me.id, other.id, body, now()).first();
+        return json({ message: { id: row.id, body, createdAt: row.created_at, mine: true } }, 201);
+      }
+    }
+
+    // ----- TapeOut wallet link -----
+    if (path === '/api/wallet/challenge' && method === 'POST') {
+      need();
+      const b = await readBody(request);
+      if (!isAddress(b.address)) fail(400, 'Invalid wallet address.');
+      const wallet = checksum(b.address);
+      const nonce = randomHex(16);
+      const message = `Khasi wallet link\n\nI am @${me.username} on ${url.host} and I own this wallet.\n\nWallet: ${wallet}\nNonce: ${nonce}\nExpires: ${new Date((now() + 600) * 1000).toISOString()}\n\nThis signature only links your wallet to your Khasi profile. It is not a transaction and costs nothing.`;
+      await db.prepare('INSERT INTO wallet_nonces(nonce_hash, user_id, wallet, message, expires) VALUES(?, ?, ?, ?, ?)').bind(await sha256(nonce), me.id, lower(wallet), message, now() + 600).run();
+      return json({ nonce, message });
+    }
+    if (path === '/api/wallet/verify' && method === 'POST') {
+      need();
+      const b = await readBody(request);
+      const row = await db.prepare('DELETE FROM wallet_nonces WHERE nonce_hash = ? AND user_id = ? AND expires > ? RETURNING *').bind(await sha256(String(b.nonce || '')), me.id, now()).first();
+      if (!row) fail(400, 'That link request expired. Try again.');
+      let signer;
+      try { signer = recoverAddress(personalMessageHash(row.message), String(b.signature || '')); } catch { fail(400, 'The signature could not be checked.'); }
+      if (lower(signer) !== row.wallet) fail(400, 'The signature is not from that wallet.');
+      const taken = await db.prepare('SELECT id FROM users WHERE wallet = ? AND id != ?').bind(row.wallet, me.id).first();
+      if (taken) fail(409, 'That wallet is already linked to another Khasi account.');
+      const m = await tapeout(env).membership(row.wallet, { fresh: true });
+      const updated = await db.prepare('UPDATE users SET wallet = ?, wallet_at = ?, circuits = ?, circuit_name = NULL, circuit_label = NULL, checked_at = ? WHERE id = ? RETURNING *').bind(row.wallet, now(), m.count, now(), me.id).first();
+      return json({ user: selfUser(updated) });
+    }
+    if (path === '/api/wallet/refresh' && method === 'POST') {
+      need();
+      if (!me.wallet) fail(400, 'Link a wallet first.');
+      if (!(await allow(db, 'refresh:' + me.id, 20, 3600))) fail(429, 'You refreshed a lot. Try again later.');
+      const m = await tapeout(env).membership(me.wallet, { fresh: true });
+      let name = me.circuit_name, label = me.circuit_label;
+      if (name) {
+        const r = await tapeout(env).resolve(name).catch(() => null);
+        if (!r || lower(r.holder) !== me.wallet) { name = null; label = null; }
+      }
+      const updated = await db.prepare('UPDATE users SET circuits = ?, circuit_name = ?, circuit_label = ?, checked_at = ? WHERE id = ? RETURNING *').bind(m.count, name, label, now(), me.id).first();
+      return json({ user: selfUser(updated) });
+    }
+    if (path === '/api/wallet/circuit' && method === 'POST') {
+      need();
+      if (!me.wallet) fail(400, 'Link a wallet first.');
+      const b = await readBody(request);
+      let parsed;
+      try { parsed = parseTapeName(String(b.name || '')); } catch (e) { fail(400, e.message || 'That is not an X Layer .tape name.'); }
+      const r = await tapeout(env).resolve(parsed);
+      if (r.status !== 'ok' && r.status !== 'not-opened') fail(400, 'That circuit does not exist on X Layer.');
+      if (lower(r.holder) !== me.wallet) fail(403, 'Your linked wallet does not hold that circuit.');
+      const updated = await db.prepare('UPDATE users SET circuit_name = ?, circuit_label = ? WHERE id = ? RETURNING *').bind(shortNameOf(r.tokenId, r.cpu), labelOf(r.tokenId, r.cpu), me.id).first();
+      return json({ user: selfUser(updated) });
+    }
+    if (path === '/api/wallet/unlink' && method === 'POST') {
+      need();
+      const updated = await db.prepare('UPDATE users SET wallet = NULL, wallet_at = NULL, circuits = 0, circuit_name = NULL, circuit_label = NULL, checked_at = NULL WHERE id = ? RETURNING *').bind(me.id).first();
+      return json({ user: selfUser(updated) });
+    }
+
+    fail(404, 'Not found.');
+  } catch (e) {
+    if (e instanceof ApiError) return json({ error: e.message }, e.status);
+    console.error(e);
+    return json({ error: 'Something went wrong. Try again.' }, 500);
+  }
+}
+
+let defaultTapeout = null;
+const tapeout = (env) => env.khasi || (defaultTapeout = defaultTapeout || createKhasi());
+
+/**
+ * Check that `tx` is a successful X Layer transaction whose hub Sent log carries this exact post,
+ * sent to the Square from the container of the user's chosen circuit by the user's linked wallet.
+ */
+async function verifyOnchainCopy(env, me, body, tx) {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) fail(400, 'Bad transaction hash.');
+  if (!me.wallet || !me.circuit_name) fail(400, 'Link a wallet and choose your circuit first.');
+  const k = tapeout(env);
+  const receipt = await k.receipt(tx);
+  if (!receipt) fail(409, 'X Layer has not confirmed that transaction yet.');
+  if (receipt.status !== '0x1') fail(400, 'That transaction failed on X Layer.');
+  if (lower(receipt.from) !== me.wallet) fail(403, 'That transaction was not sent by your linked wallet.');
+  const circuit = await k.resolve(me.circuit_name);
+  const square = boardEndpoint('square');
+  for (const log of receipt.logs || []) {
+    if (lower(log.address) !== HUB || !log.topics || lower(log.topics[0]) !== SENT_TOPIC) continue;
+    if (lower(log.topics[1]) !== square || lower('0x' + log.topics[2].slice(-40)) !== lower(circuit.container)) continue;
+    const [, , payload] = decodeResult(['uint', 'uint', 'bytes'], log.data);
+    const content = readPayload(payload);
+    if (content.status === 'ok' && content.body === body) return { tx: lower(tx), from: circuit.label };
+  }
+  fail(400, 'That transaction does not contain this post.');
+}

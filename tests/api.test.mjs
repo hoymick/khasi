@@ -1,0 +1,219 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { keccak_256 } from '@noble/hashes/sha3.js';
+import { createD1 } from './helpers/d1.mjs';
+import { handleApi, COOKIE, hashPassword } from '../src/api.js';
+import { personalMessageHash } from '../src/vendor/tapekit/send/module/src/keys.js';
+import { buildPublicPayload, boardEndpoint, HUB } from '../src/social.js';
+import { encodeCall } from '../src/vendor/tapekit/kernel/src/abi.js';
+
+const ORIGIN = 'https://khasi.test';
+function client(env) {
+  let cookie = '';
+  const call = async (method, path, body, extra = {}) => {
+    const headers = { 'content-type': 'application/json', Origin: ORIGIN, 'CF-Connecting-IP': extra.ip || '1.1.1.1', ...(cookie ? { Cookie: `${COOKIE}=${cookie}` } : {}) };
+    if (extra.origin !== undefined) headers.Origin = extra.origin;
+    const res = await handleApi(new Request(ORIGIN + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+    const set = res.headers.get('Set-Cookie');
+    if (set) { const m = set.match(new RegExp(`${COOKIE}=([^;]*)`)); cookie = m ? m[1] : ''; }
+    return { status: res.status, data: await res.json(), setCookie: set };
+  };
+  return { get: (p) => call('GET', p), post: (p, b = {}, e) => call('POST', p, b, e), get cookie() { return cookie; } };
+}
+const envWith = (khasi) => ({ DB: createD1(), khasi });
+
+test('register, me, logout, login; cookie is HttpOnly, Secure, SameSite=Lax; password is hashed', async () => {
+  const env = envWith();
+  const a = client(env);
+  const r = await a.post('/api/register', { username: 'Ada_1', password: 'correct horse', displayName: 'Ada' });
+  assert.equal(r.status, 201);
+  assert.match(r.setCookie, /HttpOnly; Secure; SameSite=Lax/);
+  assert.equal(r.data.user.username, 'Ada_1');
+  const row = await env.DB.prepare('SELECT pass_hash, pass_salt, pass_iter FROM users').first();
+  assert.notEqual(row.pass_hash, 'correct horse');
+  assert.equal(row.pass_hash, (await hashPassword('correct horse', row.pass_salt, row.pass_iter)).hash);
+  assert.equal((await a.get('/api/me')).data.user.displayName, 'Ada');
+  await a.post('/api/logout');
+  assert.equal((await a.get('/api/me')).data.user, null);
+  assert.equal((await a.post('/api/login', { username: 'ada_1', password: 'wrong password' })).status, 401);
+  const ok = await a.post('/api/login', { username: 'ADA_1', password: 'correct horse' });
+  assert.equal(ok.status, 200);
+  assert.equal((await a.get('/api/me')).data.user.username, 'Ada_1');
+});
+
+test('registration rules', async () => {
+  const a = client(envWith());
+  assert.equal((await a.post('/api/register', { username: 'ab', password: 'longenough' })).status, 400);
+  assert.equal((await a.post('/api/register', { username: 'bad name', password: 'longenough' })).status, 400);
+  assert.equal((await a.post('/api/register', { username: 'admin', password: 'longenough' })).status, 400);
+  assert.equal((await a.post('/api/register', { username: 'bob', password: 'short' })).status, 400);
+  assert.equal((await a.post('/api/register', { username: 'bobby', password: 'bobby1234' })).status, 400);
+  assert.equal((await a.post('/api/register', { username: 'bob', password: 'longenough' })).status, 201);
+});
+
+test('duplicate usernames are refused case-insensitively', async () => {
+  const env = envWith();
+  assert.equal((await client(env).post('/api/register', { username: 'Neo', password: 'longenough1' })).status, 201);
+  assert.equal((await client(env).post('/api/register', { username: 'neo', password: 'longenough2' })).status, 409);
+});
+
+test('cross-origin POSTs are rejected', async () => {
+  const a = client(envWith());
+  assert.equal((await a.post('/api/register', { username: 'eve', password: 'longenough' }, { origin: 'https://evil.test' })).status, 403);
+  assert.equal((await a.post('/api/register', { username: 'eve', password: 'longenough' }, { origin: null })).status, 403);
+});
+
+test('login attempts are rate limited per username', async () => {
+  const env = envWith();
+  const a = client(env);
+  await a.post('/api/register', { username: 'target', password: 'longenough' });
+  let last;
+  for (let i = 0; i < 11; i++) last = await a.post('/api/login', { username: 'target', password: 'nope-' + i }, { ip: '9.9.9.' + i });
+  assert.equal(last.status, 429);
+});
+
+test('posts, feed, replies, likes, delete and text cleaning', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), anon = client(env);
+  await a.post('/api/register', { username: 'alice', password: 'longenough' });
+  await b.post('/api/register', { username: 'bob', password: 'longenough' });
+  assert.equal((await anon.post('/api/posts', { body: 'hi' })).status, 401);
+  const p = await a.post('/api/posts', { body: '  hello‮ world\u0007  ' });
+  assert.equal(p.status, 201);
+  assert.equal(p.data.post.body, 'hello world');
+  assert.equal((await a.post('/api/posts', { body: '   ' })).status, 400);
+  assert.equal((await a.post('/api/posts', { body: 'x'.repeat(501) })).status, 400);
+  const reply = await b.post('/api/posts', { body: 'nice', parentId: p.data.post.id });
+  assert.equal(reply.status, 201);
+  assert.equal((await b.post('/api/posts', { body: 'orphan', parentId: 999 })).status, 404);
+  const feed = await anon.get('/api/feed');
+  assert.equal(feed.data.posts.length, 1, 'replies are not in the main feed');
+  assert.equal(feed.data.posts[0].replies, 1);
+  const liked = await b.post(`/api/posts/${p.data.post.id}/like`, { like: true });
+  assert.deepEqual(liked.data, { liked: true, likes: 1 });
+  await b.post(`/api/posts/${p.data.post.id}/like`, { like: true });
+  assert.equal((await b.get(`/api/posts/${p.data.post.id}`)).data.post.likes, 1, 'likes are idempotent');
+  assert.equal((await b.get(`/api/posts/${p.data.post.id}`)).data.post.liked, true);
+  const thread = await anon.get(`/api/posts/${p.data.post.id}`);
+  assert.equal(thread.data.replies[0].body, 'nice');
+  assert.equal((await b.post(`/api/posts/${p.data.post.id}/delete`)).status, 403);
+  assert.equal((await a.post(`/api/posts/${p.data.post.id}/delete`)).status, 200);
+  assert.equal((await anon.get('/api/feed')).data.posts.length, 0);
+});
+
+test('follows and the following feed', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), c = client(env);
+  for (const [x, n] of [[a, 'ann'], [b, 'ben'], [c, 'cat']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  await b.post('/api/posts', { body: 'from ben' });
+  await c.post('/api/posts', { body: 'from cat' });
+  assert.equal((await a.post('/api/users/ann/follow', { follow: true })).status, 400);
+  await a.post('/api/users/ben/follow', { follow: true });
+  const f = await a.get('/api/feed?scope=following');
+  assert.deepEqual(f.data.posts.map((p) => p.body), ['from ben']);
+  const profile = await a.get('/api/users/ben');
+  assert.equal(profile.data.user.followers, 1);
+  assert.equal(profile.data.user.isFollowing, true);
+  await a.post('/api/users/ben/follow', { follow: false });
+  assert.equal((await a.get('/api/users/ben')).data.user.followers, 0);
+  assert.equal((await a.get('/api/users/nobody')).status, 404);
+});
+
+test('direct messages: send, thread, unread counts, privacy', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), c = client(env);
+  for (const [x, n] of [[a, 'amy'], [b, 'bob'], [c, 'cyd']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  assert.equal((await a.post('/api/messages/bob', { body: 'hey bo' })).status, 201);
+  assert.equal((await a.post('/api/messages/amy', { body: 'me' })).status, 400);
+  assert.equal((await b.get('/api/me')).data.unread, 1);
+  const convos = await b.get('/api/messages');
+  assert.equal(convos.data.conversations[0].user.username, 'amy');
+  assert.equal(convos.data.conversations[0].unread, 1);
+  const thread = await b.get('/api/messages/amy');
+  assert.deepEqual(thread.data.messages.map((m) => [m.body, m.mine]), [['hey bo', false]]);
+  assert.equal((await b.get('/api/me')).data.unread, 0);
+  assert.equal((await c.get('/api/messages/amy')).data.messages.length, 0, 'a third user cannot read the thread');
+  assert.equal((await client(env).get('/api/messages')).status, 401);
+});
+
+test('profile edits and user search', async () => {
+  const env = envWith();
+  const a = client(env);
+  await a.post('/api/register', { username: 'zed', password: 'longenough' });
+  const r = await a.post('/api/profile', { displayName: 'Zed <b>', bio: 'builds on TapeOut' });
+  assert.equal(r.data.user.displayName, 'Zed <b>', 'stored as plain text; the client escapes it');
+  assert.equal((await a.post('/api/profile', { displayName: 'x', bio: 'y'.repeat(161) })).status, 400);
+  assert.equal((await a.get('/api/search?q=ze')).data.users[0].username, 'zed');
+});
+
+test('wallet link: signed challenge, one wallet per account, circuit badge and VIP', async () => {
+  const sk = secp256k1.utils.randomSecretKey();
+  const pub = secp256k1.getPublicKey(sk, false);
+  const wallet = '0x' + Buffer.from(keccak_256(pub.slice(1)).slice(12)).toString('hex');
+  const fake = {
+    membership: async (w) => ({ count: w === wallet ? 3 : 0 }),
+    resolve: async (name) => ({ status: 'ok', holder: wallet, tokenId: 5n, cpu: 12n, container: '0x' + 'ab'.repeat(20), label: '#5@2.12', name }),
+  };
+  const env = envWith(fake);
+  const a = client(env), b = client(env);
+  await a.post('/api/register', { username: 'holder', password: 'longenough' });
+  await b.post('/api/register', { username: 'other', password: 'longenough' });
+  const sign = (message) => {
+    const rec = secp256k1.sign(personalMessageHash(message), sk, { prehash: false, format: 'recovered' });
+    return '0x' + Buffer.from(new Uint8Array([...rec.slice(1), rec[0] + 27])).toString('hex');
+  };
+  const ch = await a.post('/api/wallet/challenge', { address: wallet });
+  assert.match(ch.data.message, /@holder/);
+  assert.equal((await a.post('/api/wallet/verify', { nonce: ch.data.nonce, signature: '0x' + '11'.repeat(65) })).status, 400);
+  const ch2 = await a.post('/api/wallet/challenge', { address: wallet });
+  const ok = await a.post('/api/wallet/verify', { nonce: ch2.data.nonce, signature: sign(ch2.data.message) });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.user.tapeout.circuits, 3);
+  assert.equal(ok.data.user.tapeout.vip, true);
+  assert.equal((await a.post('/api/wallet/verify', { nonce: ch2.data.nonce, signature: sign(ch2.data.message) })).status, 400, 'nonces are single use');
+  const ch3 = await b.post('/api/wallet/challenge', { address: wallet });
+  assert.equal((await b.post('/api/wallet/verify', { nonce: ch3.data.nonce, signature: sign(ch3.data.message) })).status, 409, 'one wallet per account');
+  const pick = await a.post('/api/wallet/circuit', { name: '5.2.12' });
+  assert.deepEqual(pick.data.user.tapeout.circuit, { name: '5.2.12', label: '#5@2.12' });
+  assert.equal((await a.post('/api/wallet/circuit', { name: '4246.0' })).status, 400, 'non-X-Layer names refused');
+  await a.post('/api/posts', { body: 'vip post' });
+  await b.post('/api/posts', { body: 'normal post' });
+  assert.deepEqual((await b.get('/api/feed?scope=vip')).data.posts.map((p) => p.body), ['vip post']);
+  assert.equal((await a.post('/api/wallet/unlink')).data.user.tapeout, null);
+});
+
+test('onchain copy: accepted only for a real Sent log carrying the same post from the user’s circuit', async () => {
+  const sk = secp256k1.utils.randomSecretKey();
+  const wallet = '0x' + Buffer.from(keccak_256(secp256k1.getPublicKey(sk, false).slice(1)).slice(12)).toString('hex');
+  const container = '0x' + 'cd'.repeat(20);
+  let receipt = null;
+  const fake = {
+    membership: async () => ({ count: 1 }),
+    resolve: async () => ({ status: 'ok', holder: wallet, tokenId: 1n, cpu: 0n, container, label: '#1@2.0' }),
+    receipt: async () => receipt,
+  };
+  const env = envWith(fake);
+  const a = client(env);
+  await a.post('/api/register', { username: 'chain', password: 'longenough' });
+  await env.DB.prepare('UPDATE users SET wallet = ?, circuits = 1, circuit_name = ?, circuit_label = ?').bind(wallet, '1.2.0', '#1@2.0').run();
+  const post = (await a.post('/api/posts', { body: 'gm onchain' })).data.post;
+  const tx = '0x' + 'ef'.repeat(32);
+  const logFor = (body, from = container) => ({
+    address: HUB,
+    topics: ['0xd75bb8082dd3ae8bb88682115ee1412a8e8051cc81d0e4c01dc3b06c0cf61020', boardEndpoint('square'), '0x' + '0'.repeat(24) + from.slice(2), '0x' + '0'.repeat(64)],
+    data: '0x' + encodeCall('0x00000000', ['uint256', 'uint256', 'bytes'], [0n, 0n, '0x' + Buffer.from(buildPublicPayload(body)).toString('hex')]).slice(10),
+  });
+  assert.equal((await a.post(`/api/posts/${post.id}/onchain`, { tx })).status, 409, 'not yet confirmed');
+  receipt = { status: '0x1', from: wallet, logs: [logFor('different text')] };
+  assert.equal((await a.post(`/api/posts/${post.id}/onchain`, { tx })).status, 400);
+  receipt = { status: '0x1', from: wallet, logs: [logFor('gm onchain', '0x' + '99'.repeat(20))] };
+  assert.equal((await a.post(`/api/posts/${post.id}/onchain`, { tx })).status, 400, 'wrong sender container');
+  receipt = { status: '0x1', from: '0x' + '77'.repeat(20), logs: [logFor('gm onchain')] };
+  assert.equal((await a.post(`/api/posts/${post.id}/onchain`, { tx })).status, 403, 'not sent by the linked wallet');
+  receipt = { status: '0x1', from: wallet, logs: [logFor('gm onchain')] };
+  const ok = await a.post(`/api/posts/${post.id}/onchain`, { tx });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.data.onchain, { tx, from: '#1@2.0' });
+  assert.deepEqual((await a.get('/api/feed')).data.posts[0].onchain, { tx, from: '#1@2.0' });
+});
