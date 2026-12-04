@@ -34,15 +34,17 @@ async function api(method, path, body) {
   if (!res.ok) { const e = new Error(data.error || 'Request failed.'); e.status = res.status; throw e; }
   return data;
 }
+let notes = 0;
 async function loadMe() {
-  try { const r = await api('GET', '/api/me'); me = r.user; unread = r.unread || 0; } catch { me = null; unread = 0; }
+  try { const r = await api('GET', '/api/me'); me = r.user; unread = r.unread || 0; notes = r.notifications || 0; } catch { me = null; unread = 0; notes = 0; }
   meLoaded = true; accountLabel();
 }
 function accountLabel() {
   const b = $('#account');
-  if (b) b.innerHTML = me ? `@${esc(me.username)}${unread ? ` <b class="badge count">${unread}</b>` : ''}` : 'Log in';
-  const m = $('#nav-messages');
-  if (m) m.innerHTML = `Messages${unread ? ` <b class="badge count">${unread}</b>` : ''}`;
+  if (b) { b.innerHTML = me ? `<span class="avatar sm">${initials(me.displayName)}</span>` : 'Log in'; b.classList.toggle('is-user', !!me); b.title = me ? '@' + me.username : 'Log in'; }
+  const dot = (id, n) => { const d = $(id + ' .dot'); if (d) { d.hidden = !n; d.textContent = n > 9 ? '9+' : n || ''; } };
+  dot('#tb-messages', me ? unread : 0); dot('#tb-notes', me ? notes : 0);
+  for (const id of ['#tb-messages', '#tb-notes']) { const x = $(id); if (x) x.hidden = !me; }
 }
 
 // ---------- wallet discovery and session (same flow as the original Khasi) ----------
@@ -470,40 +472,49 @@ function authorHTML(a, time) {
 }
 function socialPostHTML(p, { link = true } = {}) {
   const mine = me && p.author.username.toLowerCase() === me.username.toLowerCase();
-  return `<article class="post" data-post="${p.id}">${authorHTML(p.author, timeAgo(p.createdAt))}<p class="post-body ${link ? 'clickable' : ''}" ${link ? `data-open="${p.id}"` : ''}>${esc(p.body)}</p><div class="post-foot"><button class="act" data-open="${p.id}" aria-label="Replies">💬 ${p.replies || ''}</button><button class="act ${p.liked ? 'on' : ''}" data-like="${p.id}" aria-pressed="${p.liked}" aria-label="Like">${p.liked ? '♥' : '♡'} <span>${p.likes || ''}</span></button>${p.onchain ? `<a class="act chain" href="${EXPLORER}/tx/${esc(p.onchain.tx)}" target="_blank" rel="noopener" title="Also published on X Layer from ${esc(p.onchain.from)}">⛓ onchain</a>` : ''}${mine ? `<button class="act subtle" data-delete="${p.id}">Delete</button>` : ''}</div></article>`;
+  const counts = p.likes || p.replies ? `<div class="post-counts"><span>${p.likes ? `<b class="heart">♥</b> <span class="n-likes">${p.likes}</span>` : '<span class="n-likes"></span>'}</span><button class="textlink" data-open="${p.id}">${p.replies ? `${p.replies} ${p.replies === 1 ? 'reply' : 'replies'}` : ''}</button></div>` : `<div class="post-counts" hidden><span><b class="heart">♥</b> <span class="n-likes"></span></span></div>`;
+  return `<article class="post fb" data-post="${p.id}"><div class="post-top">${authorHTML(p.author, timeAgo(p.createdAt) + ' · 🌐')}${mine ? `<button class="more" data-menu="${p.id}" aria-label="Post options">•••</button>` : ''}</div><p class="post-body ${link ? 'clickable' : ''}" ${link ? `data-open="${p.id}"` : ''}>${esc(p.body)}</p>${p.onchain ? `<a class="onchain-tag" href="${EXPLORER}/tx/${esc(p.onchain.tx)}" target="_blank" rel="noopener">⛓ Also onchain on X Layer from ${esc(p.onchain.from)} ↗</a>` : ''}${counts}<div class="post-actions"><button class="act ${p.liked ? 'on' : ''}" data-like="${p.id}" aria-pressed="${p.liked}">${p.liked ? '♥' : '♡'} Like</button><button class="act" data-open="${p.id}">💬 Comment</button><button class="act" data-share="${p.id}">↗ Share</button></div></article>`;
 }
 function bindPosts(root = document) {
   root.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => navigate('post=' + b.dataset.open); });
   root.querySelectorAll('[data-user]').forEach((b) => { b.onclick = () => navigate('u=' + b.dataset.user); });
+  root.querySelectorAll('[data-share]').forEach((b) => { b.onclick = () => copy(location.origin + location.pathname + '#post=' + b.dataset.share); });
   root.querySelectorAll('[data-like]').forEach((b) => {
     b.onclick = async () => {
       if (!me) return navigate('login');
       const on = !b.classList.contains('on');
       try {
         const r = await api('POST', `/api/posts/${b.dataset.like}/like`, { like: on });
-        b.classList.toggle('on', r.liked); b.setAttribute('aria-pressed', r.liked);
-        b.innerHTML = `${r.liked ? '♥' : '♡'} <span>${r.likes || ''}</span>`;
+        b.classList.toggle('on', r.liked); b.setAttribute('aria-pressed', r.liked); b.textContent = `${r.liked ? '♥' : '♡'} Like`;
+        const card = b.closest('.post'), counts = card.querySelector('.post-counts');
+        if (counts) { counts.hidden = false; const n = counts.querySelector('.n-likes'); if (n) n.textContent = r.likes || ''; const h = counts.querySelector('.heart'); if (h) h.hidden = !r.likes; else if (r.likes && n) n.insertAdjacentHTML('beforebegin', '<b class="heart">♥</b> '); }
       } catch (e) { toast(e.message); }
     };
   });
-  root.querySelectorAll('[data-delete]').forEach((b) => {
-    b.onclick = async () => {
-      if (!confirmDelete(b)) return;
-      try { await api('POST', `/api/posts/${b.dataset.delete}/delete`); b.closest('.post').remove(); toast('Post deleted.'); } catch (e) { toast(e.message); }
+  root.querySelectorAll('[data-menu]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      openPopover(b, `<button class="menu-item danger" id="menu-delete">🗑 Delete post</button><button class="menu-item" id="menu-copy">↗ Copy link</button>`);
+      $('#menu-copy').onclick = () => { closePopover(); copy(location.origin + location.pathname + '#post=' + b.dataset.menu); };
+      $('#menu-delete').onclick = async (ev) => { if (!confirmDelete(ev.target)) return; closePopover(); try { await api('POST', `/api/posts/${b.dataset.menu}/delete`); b.closest('.post').remove(); toast('Post deleted.'); } catch (err) { toast(err.message); } };
     };
   });
 }
 function confirmDelete(b) { if (b.dataset.sure) return true; b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Delete'; } }, 4000); return false; }
 
-function socialComposer({ id = 'post-form', parentId = null, placeholder = 'What’s happening?' } = {}) {
+function socialComposer({ id = 'post-form', parentId = null, placeholder } = {}) {
   const c = me?.tapeout?.circuit;
-  const chain = !parentId && c ? `<label class="onchain-opt"><input type="checkbox" name="onchain"> Also publish onchain from <b>${esc(c.label)}</b><small>Uses your linked wallet and a little OKB gas on X Layer.</small></label>` : '';
-  return `<form class="form-panel composer" id="${id}"><div class="composer-row"><span class="avatar" aria-hidden="true">${initials(me.displayName)}</span><textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" required></textarea></div>${chain}<div class="composer-foot"><small><span class="count">0</span>/500</small><button class="btn" type="submit">${parentId ? 'Reply' : 'Post'} ↗</button></div></form>`;
+  const chain = !parentId && c ? `<label class="onchain-opt"><input type="checkbox" name="onchain"> ⛓ Also publish onchain from <b>${esc(c.label)}</b><small>Uses your linked wallet and a little OKB gas on X Layer.</small></label>` : '';
+  const ph = placeholder || (parentId ? 'Write a reply…' : `What’s on your mind, ${me.displayName.split(' ')[0]}?`);
+  return `<form class="card-panel composer ${parentId ? 'reply' : ''}" id="${id}"><div class="composer-row"><span class="avatar" aria-hidden="true">${initials(me.displayName)}</span><textarea class="mind" name="body" rows="1" maxlength="500" placeholder="${esc(ph)}" required></textarea></div><div class="composer-more">${chain}<div class="composer-foot"><small><span class="count">0</span>/500</small><button class="btn" type="submit">${parentId ? 'Reply' : 'Post'}</button></div></div></form>`;
 }
 function bindComposer(id, { parentId = null, onPosted }) {
   const form = $('#' + id);
   if (!form) return;
-  form.elements.body.oninput = (e) => { form.querySelector('.count').textContent = [...e.target.value].length; };
+  const ta = form.elements.body;
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 320) + 'px'; form.classList.toggle('open', document.activeElement === ta || !!ta.value); };
+  ta.oninput = () => { form.querySelector('.count').textContent = [...ta.value].length; grow(); };
+  ta.onfocus = grow; ta.onblur = () => setTimeout(grow, 150);
   form.onsubmit = async (e) => {
     e.preventDefault();
     const btn = e.submitter, label = btn.textContent;
@@ -528,22 +539,63 @@ function bindComposer(id, { parentId = null, onPosted }) {
 }
 
 function landing() {
-  return `<section class="hero"><div><div class="eyebrow"><span class="small-dot"></span> FREE FOR EVERYONE · BUILT ON TAPEOUT</div><h1>Say it.<br>Own <em>it.</em></h1><p>A social app for everyone.<br>Post, reply, follow and message for free.<br>TapeOut holders get a verified circuit badge, VIP, and can post onchain on X Layer.</p><div class="buttons"><button class="btn" data-view="register">Join free <span>↗</span></button><button class="btn secondary" data-view="login">Log in <span>→</span></button></div><div class="micro"><b>↗ Free · No wallet needed</b><span>Holders: link your circuit.</span></div></div><div class="hero-art" aria-label="An illustrative Khasi post card"><div class="orbit"></div><div class="orbit two"></div><div class="giftcard"><div class="top">khasi <span>↗</span></div><div class="star">✳</div><div style="font-size:11px;margin-bottom:4px">VERIFIED TAPEOUT HOLDER</div><div class="amount">#4246@2.0</div><div class="bottom"><span>POST. FOLLOW. CHAT.</span><span>VIP AT ${VIP_MIN_CIRCUITS}+</span></div></div><div class="floating one"><span>♥</span> 128 likes</div><div class="floating two"><span>⛓</span> Posted onchain</div><div class="art-label">YOUR VOICE, YOUR CIRCUIT.</div></div></section>
-  <div class="strip"><span class="strip-head">EVERYTHING YOU NEED</span><strong>↗ Posts & replies</strong><strong>♥ Likes & follows</strong><strong>✉ Messages</strong><strong>⛓ TapeOut badges</strong></div>`;
+  return `<section class="welcome"><div class="welcome-copy"><div class="wordmark">khasi</div><p>Connect and share with people on Khasi. It’s free.<br><span>TapeOut holders get verified circuit badges and can post onchain on X Layer.</span></p></div><div class="card-panel login-card"><form id="quick-login"><input name="username" autocomplete="username" placeholder="Username" required aria-label="Username"><input name="password" type="password" autocomplete="current-password" placeholder="Password" required aria-label="Password"><button class="btn fullwidth" type="submit">Log in</button><p class="service-note" id="quick-status" role="status"></p></form><hr><button class="btn create fullwidth" data-view="register">Create new account</button></div></section>`;
 }
 
 async function homePage(version) {
   const tab = sessionStorage.getItem('khasi-tab') || 'all';
-  const tabs = me ? `<div class="tabs">${[['all', 'For you'], ['following', 'Following'], ['vip', 'VIP']].map(([k, l]) => `<button class="filter ${tab === k ? 'active' : ''}" data-feed="${k}">${l}</button>`).join('')}</div>` : '';
-  app.innerHTML = `${me ? '' : landing()}<section class="${me ? 'page' : 'section'} feed-layout"><div>${me ? `<div class="eyebrow"><span class="small-dot"></span> HOME</div>${socialComposer()}${tabs}` : '<div class="section-head"><div><h2>Latest on Khasi.</h2><p>Read freely. Join to post, like and reply.</p></div><button class="textbtn" data-view="register">Join free ↗</button></div>'}<div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></div>${me ? sideHTML() : ''}</section>`;
+  if (!me) {
+    app.innerHTML = `${landing()}<section class="public-feed"><div class="section-head"><div><h2>Latest on Khasi</h2><p>Read freely. Join to post, like and reply.</p></div></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
+    bind();
+    $('#quick-login').onsubmit = (e) => doLogin(e, 'quick-status');
+    return loadSocialFeed('/api/feed?scope=all', version);
+  }
+  app.innerHTML = `${socialComposer()}<div class="people-row" id="people-row"></div><div class="tabs feed-tabs">${[['all', 'For you'], ['following', 'Following'], ['vip', 'VIP ✦']].map(([k, l]) => `<button class="filter ${tab === k ? 'active' : ''}" data-feed="${k}">${l}</button>`).join('')}</div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div>`;
   bind();
   $$('[data-feed]').forEach((b) => { b.onclick = () => { sessionStorage.setItem('khasi-tab', b.dataset.feed); route(); }; });
-  if (me) bindComposer('post-form', { onPosted: (p) => { if ($('#feed .empty')) $('#feed').innerHTML = ''; $('#feed').insertAdjacentHTML('afterbegin', socialPostHTML(p)); bindPosts($('#feed').firstElementChild.parentElement); } });
-  await loadSocialFeed(`/api/feed?scope=${me ? tab : 'all'}`, version);
+  bindComposer('post-form', { onPosted: (p) => { if ($('#feed .empty')) $('#feed').innerHTML = ''; $('#feed').insertAdjacentHTML('afterbegin', socialPostHTML(p)); bindPosts($('#feed')); } });
+  void peopleRow(version);
+  await loadSocialFeed(`/api/feed?scope=${tab}`, version);
 }
-function sideHTML() {
+let suggestions = null;
+async function getSuggestions(fresh = false) {
+  if (!suggestions || fresh) suggestions = (await api('GET', '/api/suggestions').catch(() => ({ users: [] }))).users;
+  return suggestions;
+}
+const hidden = new Set();
+async function peopleRow(version) {
+  const users = (await getSuggestions()).filter((u) => !hidden.has(u.username));
+  if (version !== routeID || !$('#people-row')) return;
+  const invite = `<div class="person-card invite"><div class="pc-art"><span class="pc-plus">+</span></div><b>Invite friends</b><button class="btn secondary" id="invite">Copy invite link</button></div>`;
+  $('#people-row').innerHTML = invite + users.map((u) => `<div class="person-card"><button class="pc-art" data-user="${esc(u.username)}" style="--h:${hue(u.username)}"><span class="avatar">${initials(u.displayName)}</span>${u.tapeout?.circuit ? `<span class="pc-chip">⛓ ${esc(u.tapeout.circuit.label)}</span>` : ''}</button><b>${esc(u.displayName)}</b>${u.tapeout?.vip ? '<b class="badge vip">VIP</b>' : '<small>@' + esc(u.username) + '</small>'}<button class="btn" data-follow="${esc(u.username)}">Follow</button></div>`).join('');
+  $('#invite').onclick = () => copy(location.origin + '/');
+  bindFollowButtons($('#people-row')); bindPosts($('#people-row'));
+}
+function bindFollowButtons(root) {
+  root.querySelectorAll('[data-follow]').forEach((b) => {
+    b.onclick = async () => {
+      if (!me) return navigate('login');
+      const on = b.textContent !== 'Following';
+      try { await api('POST', `/api/users/${encodeURIComponent(b.dataset.follow)}/follow`, { follow: on }); b.textContent = on ? 'Following' : 'Follow'; b.classList.toggle('secondary', on); } catch (e) { toast(e.message); }
+    };
+  });
+  root.querySelectorAll('[data-hide]').forEach((b) => { b.onclick = () => { hidden.add(b.dataset.hide); b.closest('.suggest').remove(); }; });
+}
+const hue = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+
+function leftbarHTML() {
   const t = me.tapeout;
-  return `<aside class="side"><div class="form-panel"><div class="post-head">${'<span class="avatar">' + initials(me.displayName) + '</span>'}<div class="post-meta"><button class="post-name" data-user="${esc(me.username)}">${esc(me.displayName)}</button><small>@${esc(me.username)}</small></div></div>${t ? `<p class="service-note">${badgesHTML(t)} · ${t.circuits} circuit(s)</p>` : '<p class="service-note">Hold a TapeOut circuit? Link your wallet to get a verified badge and post onchain.</p>'}<button class="btn secondary fullwidth" data-view="settings" style="margin-top:14px">${t ? 'TapeOut settings' : 'Link TapeOut wallet'} ↗</button></div><div class="info-box"><h3 style="margin-bottom:8px">Onchain Square</h3><p>Holders can also read and post on the onchain boards, stored by TapeOut on X Layer.</p><button class="textbtn" data-view="square">Open the onchain Square ↗</button></div></aside>`;
+  const item = (view, icon, label, cls = '') => `<button class="lb-item ${cls}" data-view="${view}"><span class="lb-icon">${icon}</span>${label}</button>`;
+  return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${initials(me.displayName)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
+    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread ? ` <b class="badge count">${unread}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('square', '⛓', 'Onchain Square')}${item('settings', '⚙️', 'Settings')}
+    <hr><h4>Your TapeOut</h4>${t?.circuit ? `<button class="lb-item" data-tape="${esc(t.circuit.name)}"><span class="lb-icon chip-icon">⛓</span>${esc(t.circuit.label)}</button>` : ''}${t ? item('lounge', '🌙', 'Onchain VIP Lounge') + item('inbox', '📮', 'Circuit inbox') : item('settings', '🔗', 'Link your TapeOut wallet')}
+    <p class="lb-foot"><button class="textlink" id="about">About Khasi</button> · <a class="textlink" href="https://github.com/TapeOutProtocol/TapeKit" target="_blank" rel="noopener">Built on TapeKit</a> · X Layer</p>`;
+}
+async function rightbarHTML(version) {
+  const users = (await getSuggestions()).filter((u) => !hidden.has(u.username)).slice(0, 4);
+  if (version !== routeID) return null;
+  return `<div class="rb-head"><h3>People to follow</h3><button class="textlink" data-view="search">See all</button></div>${users.length ? users.map((u) => `<div class="suggest"><button class="avatar big-ish" data-user="${esc(u.username)}">${initials(u.displayName)}</button><div><button class="post-name" data-user="${esc(u.username)}">${esc(u.displayName)}</button><small class="handle">${u.tapeout?.circuit ? '⛓ ' + esc(u.tapeout.circuit.label) : '@' + esc(u.username)}${u.tapeout?.vip ? ' · VIP' : ''}</small><div class="suggest-btns"><button class="btn" data-follow="${esc(u.username)}">Follow</button><button class="btn secondary" data-hide="${esc(u.username)}">Remove</button></div></div></div>`).join('') : '<p class="service-note">You’re following everyone. Invite friends to Khasi!</p>'}
+    <hr><div class="rb-head"><h3>Onchain Square</h3><button class="textlink" data-view="square">Open</button></div><p class="service-note">Public posts stored by TapeOut on X Layer. Holders post from their circuit; anyone can read.</p>`;
 }
 async function loadSocialFeed(path, version, before) {
   try {
@@ -621,20 +673,36 @@ async function threadPage(username, version) {
   }, 6000);
 }
 
+async function doLogin(e, statusId) {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target)), btn = e.submitter;
+  btn.disabled = true; $('#' + statusId).textContent = 'Logging in…';
+  try { me = (await api('POST', '/api/login', d)).user; await loadMe(); toast(`Welcome back, ${me.displayName}.`); return true; }
+  catch (err) { $('#' + statusId).textContent = err.message; btn.disabled = false; return false; }
+  finally { if (me) route(); }
+}
 function authPage(mode, version, next = '') {
   const reg = mode === 'register';
-  app.innerHTML = `<section class="page auth"><div class="form-panel auth-card"><div class="eyebrow"><span class="small-dot"></span> ${reg ? 'JOIN KHASI · FREE' : 'WELCOME BACK'}</div><h1>${reg ? 'Create your <em>account.</em>' : 'Log <em>in.</em>'}</h1><form id="auth-form"><div class="fields"><label class="field full">Username<input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" placeholder="satoshi_01"></label>${reg ? '<label class="field full">Display name<input name="displayName" maxlength="40" placeholder="Your name"></label>' : ''}<label class="field full">Password<input name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="8" maxlength="200"><small>${reg ? 'At least 8 characters. Don’t reuse a password from another site.' : ''}</small></label></div><button class="btn fullwidth" style="margin-top:20px" type="submit">${reg ? 'Create account ↗' : 'Log in ↗'}</button><p class="service-note" id="auth-status" role="status"></p></form><p class="service-note">${reg ? 'Already have an account? <button class="textbtn" data-view="login">Log in</button>' : 'New here? <button class="textbtn" data-view="register">Create a free account</button>'}</p></div></section>`;
+  app.innerHTML = `<section class="auth"><div class="card-panel auth-card"><div class="wordmark small">khasi</div><h1>${reg ? 'Create a new account' : 'Log in to Khasi'}</h1><p class="service-note">${reg ? 'It’s quick, easy and free.' : 'Welcome back.'}</p><form id="auth-form"><div class="fields">
+    <label class="field full">Username<input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" placeholder="satoshi_01"></label>
+    ${reg ? '<label class="field full">Display name<input name="displayName" maxlength="40" placeholder="Your name"></label>' : ''}
+    <label class="field full">Password<input name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="8" maxlength="200">${reg ? '<small>At least 8 characters. Don’t reuse a password from another site.</small>' : ''}</label>
+    ${reg ? '<label class="field full">Repeat password<input name="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="200"><small id="match-note"></small></label>' : ''}
+  </div><button class="btn fullwidth" style="margin-top:20px" type="submit">${reg ? 'Sign up' : 'Log in'}</button><p class="service-note" id="auth-status" role="status"></p></form><hr><p class="service-note center">${reg ? 'Already have an account? <button class="textlink" data-view="login">Log in</button>' : '<button class="btn create" data-view="register">Create new account</button>'}</p></div></section>`;
   bind();
-  $('#auth-form').onsubmit = async (e) => {
+  const form = $('#auth-form');
+  if (reg) {
+    const check = () => { const a = form.elements.password.value, b = form.elements.confirm.value; const ok = !b || a === b; form.elements.confirm.setCustomValidity(ok ? '' : 'Passwords don’t match.'); $('#match-note').textContent = b ? (ok ? '✓ Passwords match' : 'Passwords don’t match') : ''; $('#match-note').className = ok ? 'ok' : 'bad'; };
+    form.elements.password.oninput = check; form.elements.confirm.oninput = check;
+  }
+  form.onsubmit = async (e) => {
+    if (!reg) { e.preventDefault(); if (await doLogin(e, 'auth-status')) navigate(next || 'home'); return; }
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target)), btn = e.submitter;
-    btn.disabled = true; $('#auth-status').textContent = reg ? 'Creating your account…' : 'Logging in…';
-    try {
-      const r = await api('POST', reg ? '/api/register' : '/api/login', d);
-      me = r.user; await loadMe();
-      toast(reg ? `Welcome to Khasi, @${me.username}!` : `Welcome back, @${me.username}.`);
-      navigate(next || 'home'); if (!next || next === 'home') route();
-    } catch (err) { $('#auth-status').textContent = err.message; btn.disabled = false; }
+    if (d.password !== d.confirm) { $('#auth-status').textContent = 'Passwords don’t match.'; return; }
+    btn.disabled = true; $('#auth-status').textContent = 'Creating your account…';
+    try { me = (await api('POST', '/api/register', d)).user; await loadMe(); toast(`Welcome to Khasi, ${me.displayName}!`); navigate(next || 'home'); route(); }
+    catch (err) { $('#auth-status').textContent = err.message; btn.disabled = false; }
   };
 }
 
@@ -644,7 +712,7 @@ async function settingsPage(version) {
   const walletMatches = address && me.wallet && lower(address) === lower(me.wallet);
   app.innerHTML = `<section class="page"><div class="eyebrow"><span class="small-dot"></span> SETTINGS · @${esc(me.username)}</div><h1>Your <em>account.</em></h1><div class="create-layout"><div>
     <form class="form-panel" id="profile-form"><h2>Profile</h2><div class="fields"><label class="field full">Display name<input name="displayName" maxlength="40" value="${esc(me.displayName)}"></label><label class="field full">Bio<textarea name="bio" maxlength="160" placeholder="Say something about yourself">${esc(me.bio)}</textarea></label></div><button class="btn" style="margin-top:18px">Save profile ↗</button></form>
-    <form class="form-panel" id="pw-form" style="margin-top:20px"><h2>Password</h2><div class="fields"><label class="field">Current<input name="current" type="password" autocomplete="current-password" required></label><label class="field">New<input name="next" type="password" autocomplete="new-password" minlength="8" required></label></div><button class="btn secondary" style="margin-top:18px">Change password</button></form>
+    <form class="form-panel" id="pw-form" style="margin-top:20px"><h2>Password</h2><div class="fields"><label class="field">Current<input name="current" type="password" autocomplete="current-password" required></label><label class="field">New<input name="next" type="password" autocomplete="new-password" minlength="8" required></label><label class="field full">Repeat new password<input name="confirm" type="password" autocomplete="new-password" minlength="8" required></label></div><button class="btn secondary" style="margin-top:18px">Change password</button></form>
     <button class="wallet-option" id="logout" style="margin-top:20px">Log out</button></div>
     <aside><div class="form-panel"><h2>TapeOut identity</h2>${t ? `
       <div class="account-row"><span>Linked wallet</span><strong class="break">${esc(short(me.wallet))}</strong></div>
@@ -658,7 +726,7 @@ async function settingsPage(version) {
   bind();
   const status = (m) => { if ($('#wallet-status')) $('#wallet-status').textContent = m; };
   $('#profile-form').onsubmit = async (e) => { e.preventDefault(); try { me = (await api('POST', '/api/profile', Object.fromEntries(new FormData(e.target)))).user; toast('Profile saved.'); accountLabel(); } catch (err) { toast(err.message); } };
-  $('#pw-form').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/api/password', Object.fromEntries(new FormData(e.target))); e.target.reset(); toast('Password changed. Other sessions were logged out.'); } catch (err) { toast(err.message); } };
+  $('#pw-form').onsubmit = async (e) => { e.preventDefault(); if (e.target.elements.next.value !== e.target.elements.confirm.value) return toast('New passwords don’t match.'); try { await api('POST', '/api/password', Object.fromEntries(new FormData(e.target))); e.target.reset(); toast('Password changed. Other sessions were logged out.'); } catch (err) { toast(err.message); } };
   $('#logout').onclick = async () => { await api('POST', '/api/logout').catch(() => {}); me = null; unread = 0; accountLabel(); toast('Logged out.'); navigate('home'); };
   if ($('#wallet-link')) $('#wallet-link').onclick = async () => {
     if (!address) return walletOptions();
@@ -683,6 +751,8 @@ async function settingsPage(version) {
 async function searchPage(version) {
   app.innerHTML = `<section class="page narrow"><div class="eyebrow"><span class="small-dot"></span> SEARCH</div><h1>Find <em>people.</em></h1><form class="form-panel" id="search-form"><div class="fields"><label class="field full">Username, name, or a .tape name<input name="q" placeholder="satoshi · 5.2.12 · #5@2.12" required></label></div><button class="btn fullwidth" type="submit" style="margin-top:18px">Search ↗</button></form><div id="results" class="feed"></div></section>`;
   bind();
+  const pre = sessionStorage.getItem('khasi-q');
+  if (pre) { sessionStorage.removeItem('khasi-q'); setTimeout(() => { if (version === routeID && $('#search-form')) { $('#search-form').elements.q.value = pre; $('#search-form').requestSubmit(); } }, 0); }
   $('#search-form').onsubmit = async (e) => {
     e.preventDefault();
     const q = e.target.elements.q.value.trim();
@@ -701,7 +771,46 @@ function onchainTabs(active) {
   return `<div class="tabs onchain-tabs">${[['square', 'Onchain Square'], ['lounge', 'VIP Lounge'], ['inbox', 'Circuit inbox']].map(([k, l]) => `<button class="filter ${active === k ? 'active' : ''}" data-view="${k}">${l}</button>`).join('')}</div>`;
 }
 
+
+// ---------- popovers: account menu and notifications ----------
+function openPopover(anchor, html) {
+  const pop = $('#popover');
+  pop.innerHTML = html; pop.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  pop.style.top = Math.round(r.bottom + window.scrollY + 8) + 'px';
+  pop.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.right - pop.offsetWidth))) + 'px';
+}
+function closePopover() { $('#popover').hidden = true; }
+document.addEventListener('click', (e) => { if (!$('#popover').hidden && !$('#popover').contains(e.target) && !e.target.closest('#account,#tb-notes,[data-menu]')) closePopover(); });
+async function showNotifications(anchor) {
+  openPopover(anchor, '<h3 class="pop-title">Notifications</h3><p class="service-note">Loading…</p>');
+  try {
+    const r = await api('GET', '/api/notifications');
+    const text = { like: 'liked your post', reply: 'replied to your post', follow: 'started following you' };
+    $('#popover').innerHTML = `<h3 class="pop-title">Notifications</h3>${r.notifications.length ? r.notifications.map((n) => `<button class="note ${n.at > r.seenAt ? 'new' : ''}" ${n.postId ? `data-open="${n.postId}"` : `data-user="${esc(n.user.username)}"`}><span class="avatar">${initials(n.user.displayName)}</span><span><b>${esc(n.user.displayName)}</b> ${text[n.kind]}${n.snippet ? `: “${esc(n.snippet)}”` : ''}<small>${esc(timeAgo(n.at))}</small></span></button>`).join('') : '<p class="service-note">Nothing yet. When people like, reply or follow, you’ll see it here.</p>'}`;
+    $$('#popover [data-open], #popover [data-user]').forEach((b) => { const go = b.dataset.open ? 'post=' + b.dataset.open : 'u=' + b.dataset.user; b.onclick = () => { closePopover(); navigate(go); }; });
+    if (notes) { await api('POST', '/api/notifications/seen').catch(() => {}); notes = 0; accountLabel(); }
+  } catch (e) { $('#popover').innerHTML = `<p class="service-note">${esc(e.message)}</p>`; }
+}
+function accountMenu(anchor) {
+  if (!me) return navigate('login');
+  openPopover(anchor, `<button class="menu-item profile" id="m-profile"><span class="avatar">${initials(me.displayName)}</span><span><b>${esc(me.displayName)}</b><small>@${esc(me.username)} · see your profile</small></span></button><hr><button class="menu-item" id="m-settings">⚙️ Settings & TapeOut</button><button class="menu-item" id="m-logout">↪ Log out</button>`);
+  $('#m-profile').onclick = () => { closePopover(); navigate('u=' + me.username); };
+  $('#m-settings').onclick = () => { closePopover(); navigate('settings'); };
+  $('#m-logout').onclick = async () => { closePopover(); await api('POST', '/api/logout').catch(() => {}); me = null; unread = 0; notes = 0; accountLabel(); toast('Logged out.'); navigate('home'); route(); };
+}
+
 // ---------- router ----------
+// Facebook-style shell: left menu for signed-in users, right column (people to follow) on Home.
+function layout(view, version) {
+  const shell = $('#shell'), home = view === 'home' || view === '';
+  const showLeft = !!me, showRight = !!me && home;
+  shell.className = 'shell' + (showLeft ? ' with-left' : '') + (showRight ? ' with-right' : '') + (!me && home ? ' landing' : '');
+  $('#leftbar').innerHTML = showLeft ? leftbarHTML() : '';
+  $('#rightbar').innerHTML = '';
+  if (showLeft) { bindPosts($('#leftbar')); $$('#leftbar [data-view]').forEach((b) => { b.onclick = () => navigate(b.dataset.view); }); $$('#leftbar [data-tape]').forEach((b) => { b.onclick = () => navigate('tape=' + b.dataset.tape); }); if ($('#about')) $('#about').onclick = showAbout; }
+  if (showRight) void rightbarHTML(version).then((html) => { if (html === null || version !== routeID) return; $('#rightbar').innerHTML = html; bindFollowButtons($('#rightbar')); bindPosts($('#rightbar')); $$('#rightbar [data-view]').forEach((b) => { b.onclick = () => navigate(b.dataset.view); }); });
+}
 async function route() {
   const version = ++routeID, hash = location.hash.slice(1) || 'home';
   clearInterval(pollTimer);
@@ -711,6 +820,7 @@ async function route() {
   const view = hash.split('=')[0];
   const section = { square: 'square', lounge: 'square', inbox: 'square', tape: 'square', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
   $$('nav .nav').forEach((b) => b.classList.toggle('active', b.dataset.view === section || (section === 'me' && b.dataset.view === 'me')));
+  layout(view, version);
   try {
     if (hash === 'square') await boardPage('square', version);
     else if (hash === 'lounge') await boardPage('lounge', version);
@@ -724,6 +834,7 @@ async function route() {
     else if (hash.startsWith('post=')) await postPage(hash.slice(5), version);
     else if (hash.startsWith('u=')) await userPage(decodeURIComponent(hash.slice(2)), version);
     else if (hash === 'me') navigate(me ? 'u=' + me.username : 'login');
+    else if (hash === 'feed-following' || hash === 'feed-vip') { sessionStorage.setItem('khasi-tab', hash.slice(5)); navigate('home'); }
     else await homePage(version);
     if (version === routeID) bind();
   } catch (e) {
@@ -740,7 +851,9 @@ $('.close').onclick = () => { walletPickerOpen = false; dialog.close(); };
 dialog.addEventListener('close', () => { walletPickerOpen = false; });
 dialog.addEventListener('click', (e) => { if (e.target === dialog) { const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close(); } });
 $('#wallet').onclick = walletOptions;
-$('#account').onclick = () => navigate(me ? 'u=' + me.username : 'login');
-$('#about').onclick = () => modal(`<div class="eyebrow">HOW KHASI WORKS</div><h2>Free for everyone.</h2><p><strong>Accounts.</strong> Sign up with a username and password. Post, reply, like, follow and send private messages. No wallet needed.</p><p><strong>TapeOut holders.</strong> Optionally link your wallet in Settings by signing one free message. Khasi counts your TapeOut circuits on X Layer and adds a verified circuit badge to your posts; ${VIP_MIN_CIRCUITS}+ circuits makes you VIP.</p><p><strong>Onchain.</strong> Holders can also publish posts as TapeSend messages on X Layer (TAP-10), from their circuit. Those live on the blockchain, not on Khasi’s server.</p><p><strong>Privacy.</strong> Passwords are stored only as salted PBKDF2 hashes. Direct messages are stored on Khasi’s server, not onchain.</p>`);
+$('#account').onclick = (e) => accountMenu(e.currentTarget);
+$('#tb-notes').onclick = (e) => showNotifications(e.currentTarget);
+$('#top-search').onsubmit = (e) => { e.preventDefault(); const q = e.target.elements.q.value.trim(); if (q) { sessionStorage.setItem('khasi-q', q); if (location.hash === '#search') route(); else navigate('search'); } };
+function showAbout() { modal(`<div class="eyebrow">HOW KHASI WORKS</div><h2>Free for everyone.</h2><p><strong>Accounts.</strong> Sign up with a username and password. Post, reply, like, follow and send private messages. No wallet needed.</p><p><strong>TapeOut holders.</strong> Optionally link your wallet in Settings by signing one free message. Khasi counts your TapeOut circuits on X Layer and adds a verified circuit badge to your posts; ${VIP_MIN_CIRCUITS}+ circuits makes you VIP.</p><p><strong>Onchain.</strong> Holders can also publish posts as TapeSend messages on X Layer (TAP-10), from their circuit. Those live on the blockchain, not on Khasi’s server.</p><p><strong>Privacy.</strong> Passwords are stored only as salted PBKDF2 hashes. Direct messages are stored on Khasi’s server, not onchain.</p>`); }
 bind();
 route();

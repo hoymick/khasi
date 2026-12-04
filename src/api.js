@@ -116,6 +116,16 @@ function postOut(r) {
     author: { username: r.username, displayName: r.display_name, tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
   };
 }
+// Likes on my posts, replies to my posts and new followers, newest first. ?1 = my user id.
+const NOTIFICATIONS_SQL = `
+  SELECT 'like' AS kind, l.created_at AS t, u.username, u.display_name, p.id AS post_id, substr(p.body, 1, 90) AS snippet
+    FROM likes l JOIN posts p ON p.id = l.post_id JOIN users u ON u.id = l.user_id WHERE p.user_id = ?1 AND l.user_id != ?1 AND p.deleted = 0
+  UNION ALL
+  SELECT 'reply', r.created_at, u.username, u.display_name, r.id, substr(r.body, 1, 90)
+    FROM posts r JOIN posts p ON p.id = r.parent_id JOIN users u ON u.id = r.user_id WHERE p.user_id = ?1 AND r.user_id != ?1 AND r.deleted = 0
+  UNION ALL
+  SELECT 'follow', f.created_at, u.username, u.display_name, NULL, NULL
+    FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ?1`;
 const beforeId = (url) => { const b = Number(url.searchParams.get('before')); return Number.isSafeInteger(b) && b > 0 ? b : 2 ** 53; };
 const PAGE = 30;
 
@@ -147,7 +157,8 @@ export async function handleApi(request, env) {
     if (path === '/api/me' && method === 'GET') {
       if (!me) return json({ user: null });
       const unread = await db.prepare('SELECT COUNT(*) AS n FROM messages WHERE recipient_id = ? AND read_at IS NULL').bind(me.id).first();
-      return json({ user: selfUser(me), unread: unread.n });
+      const notes = await db.prepare(`SELECT COUNT(*) AS n FROM (${NOTIFICATIONS_SQL}) WHERE t > ?2`).bind(me.id, me.notif_seen_at || 0).first();
+      return json({ user: selfUser(me), unread: unread.n, notifications: notes.n });
     }
     if (path === '/api/register' && method === 'POST') {
       const b = await readBody(request);
@@ -155,6 +166,7 @@ export async function handleApi(request, env) {
       const password = String(b.password || '');
       if (password.length < LIMITS.password[0] || password.length > LIMITS.password[1]) fail(400, `Passwords need at least ${LIMITS.password[0]} characters.`);
       if (password.toLowerCase().includes(username.toLowerCase())) fail(400, 'Your password must not contain your username.');
+      if (String(b.confirm ?? '') !== password) fail(400, 'Passwords don’t match.');
       const displayName = cleanText(b.displayName || username, LIMITS.displayName, { multiline: false, field: 'Display name' }) || username;
       if (!(await allow(db, 'register:' + ip, 10, 3600))) fail(429, 'Too many sign-ups from this network. Try again later.');
       if (await userByName(db, username)) fail(409, 'That username is taken.');
@@ -189,6 +201,7 @@ export async function handleApi(request, env) {
       const check = await hashPassword(String(b.current || ''), me.pass_salt, me.pass_iter);
       if (!sameText(check.hash, me.pass_hash)) fail(401, 'Your current password is wrong.');
       const next = String(b.next || '');
+      if (String(b.confirm ?? '') !== next) fail(400, 'New passwords don’t match.');
       if (next.length < LIMITS.password[0] || next.length > LIMITS.password[1]) fail(400, `Passwords need at least ${LIMITS.password[0]} characters.`);
       const { hash, salt, iterations } = await hashPassword(next);
       await db.batch([
@@ -205,6 +218,22 @@ export async function handleApi(request, env) {
       const bio = cleanText(b.bio, LIMITS.bio, { field: 'Bio' });
       const row = await db.prepare('UPDATE users SET display_name = ?, bio = ? WHERE id = ? RETURNING *').bind(displayName, bio, me.id).first();
       return json({ user: selfUser(row) });
+    }
+
+    // ----- notifications and suggestions -----
+    if (path === '/api/notifications' && method === 'GET') {
+      need();
+      const r = await db.prepare(`SELECT * FROM (${NOTIFICATIONS_SQL}) ORDER BY t DESC LIMIT 50`).bind(me.id).all();
+      return json({ seenAt: me.notif_seen_at || 0, notifications: r.results.map((n) => ({ kind: n.kind, at: n.t, postId: n.post_id, snippet: n.snippet, user: { username: n.username, displayName: n.display_name } })) });
+    }
+    if (path === '/api/notifications/seen' && method === 'POST') {
+      need();
+      await db.prepare('UPDATE users SET notif_seen_at = ? WHERE id = ?').bind(now(), me.id).run();
+      return json({ ok: true });
+    }
+    if (path === '/api/suggestions' && method === 'GET') {
+      const r = await db.prepare(`SELECT * FROM users WHERE id != ?1 AND id NOT IN (SELECT followee_id FROM follows WHERE follower_id = ?1) ORDER BY (wallet IS NOT NULL) DESC, circuits DESC, id DESC LIMIT 12`).bind(me ? me.id : 0).all();
+      return json({ users: r.results.map((u) => publicUser(u)) });
     }
 
     // ----- users -----

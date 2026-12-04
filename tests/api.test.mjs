@@ -12,6 +12,7 @@ const ORIGIN = 'https://khasi.test';
 function client(env) {
   let cookie = '';
   const call = async (method, path, body, extra = {}) => {
+    if (path === '/api/register' && body && body.confirm === undefined && !extra.noConfirm) body = { ...body, confirm: body.password };
     const headers = { 'content-type': 'application/json', Origin: ORIGIN, 'CF-Connecting-IP': extra.ip || '1.1.1.1', ...(cookie ? { Cookie: `${COOKIE}=${cookie}` } : {}) };
     if (extra.origin !== undefined) headers.Origin = extra.origin;
     const res = await handleApi(new Request(ORIGIN + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env);
@@ -49,7 +50,11 @@ test('registration rules', async () => {
   assert.equal((await a.post('/api/register', { username: 'admin', password: 'longenough' })).status, 400);
   assert.equal((await a.post('/api/register', { username: 'bob', password: 'short' })).status, 400);
   assert.equal((await a.post('/api/register', { username: 'bobby', password: 'bobby1234' })).status, 400);
+  assert.equal((await a.post('/api/register', { username: 'tom', password: 'longenough', confirm: 'different1' })).status, 400, 'repeat password must match');
+  assert.equal((await a.post('/api/register', { username: 'tom', password: 'longenough' }, { noConfirm: true })).status, 400, 'repeat password is required');
   assert.equal((await a.post('/api/register', { username: 'bob', password: 'longenough' })).status, 201);
+  assert.equal((await a.post('/api/password', { current: 'longenough', next: 'newpassword1', confirm: 'newpassword2' })).status, 400);
+  assert.equal((await a.post('/api/password', { current: 'longenough', next: 'newpassword1', confirm: 'newpassword1' })).status, 200);
 });
 
 test('duplicate usernames are refused case-insensitively', async () => {
@@ -216,4 +221,25 @@ test('onchain copy: accepted only for a real Sent log carrying the same post fro
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.data.onchain, { tx, from: '#1@2.0' });
   assert.deepEqual((await a.get('/api/feed')).data.posts[0].onchain, { tx, from: '#1@2.0' });
+});
+
+test('notifications and follow suggestions', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env);
+  await a.post('/api/register', { username: 'nora', password: 'longenough' });
+  await b.post('/api/register', { username: 'omar', password: 'longenough' });
+  assert.deepEqual((await a.get('/api/suggestions')).data.users.map((u) => u.username), ['omar']);
+  const { post } = (await a.post('/api/posts', { body: 'hello' })).data;
+  await b.post(`/api/posts/${post.id}/like`, { like: true });
+  await b.post('/api/posts', { body: 'hi nora', parentId: post.id });
+  await b.post('/api/users/nora/follow', { follow: true });
+  await a.post(`/api/posts/${post.id}/like`, { like: true });
+  assert.equal((await a.get('/api/me')).data.notifications, 3, 'own like does not notify');
+  const n = await a.get('/api/notifications');
+  assert.deepEqual(n.data.notifications.map((x) => x.kind).sort(), ['follow', 'like', 'reply']);
+  assert.ok(n.data.notifications.every((x) => x.user.username === 'omar'));
+  await a.post('/api/notifications/seen');
+  assert.equal((await a.get('/api/me')).data.notifications, 0);
+  assert.equal((await b.get('/api/suggestions')).data.users.length, 0, 'already-followed users are not suggested');
+  assert.equal((await client(env).get('/api/notifications')).status, 401);
 });
