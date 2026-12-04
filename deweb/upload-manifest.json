@@ -1,29 +1,23 @@
 {
-  "format": "khasi-deweb-upload-v1",
+  "format": "khasi-deweb-upload-v2",
   "status": "prepared-not-published",
   "hostingChainId": 196,
-  "rewardChainId": 1952,
-  "testnetContract": "0x662FafAd87F315868C7f0fc4476d570CBa4b97Bb",
   "entry": "index.html",
   "fallback": "index.html",
   "files": [
     {
       "path": "index.html",
       "contentType": "text/html;charset=utf-8",
-      "bytes": 414056,
-      "sha256": "0xb9d46364810151d19611ba522a1ae81f3e81033dc268d5a8212914ba2b6c337d",
+      "bytes": 231850,
+      "sha256": "0xbac878a9a9c28fa025d413181f1fc772302b0b2167c87fa7c805f740283b26af",
       "chunkSize": 24000,
-      "chunkCount": 18
+      "chunkCount": 10
     }
   ],
   "externalData": [
-    "https://testrpc.xlayer.tech/terigon",
-    "https://rpc.xlayer.tech"
-  ],
-  "externalNavigation": [
-    "https://khasi.hoymick240.workers.dev/#profile",
-    "https://web3.okx.com/xlayer/faucet/xlayerfaucet",
-    "https://www.okx.com/web3/explorer/xlayer-test"
+    "https://rpc.xlayer.tech",
+    "https://xlayerrpc.okx.com",
+    "https://xlayer.drpc.org"
   ],
   "publication": {
     "processorContract": null,

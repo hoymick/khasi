@@ -23,3 +23,32 @@ h2,h3,.section-head h2,.bottom-cta h2,.page h1{letter-spacing:-.5px;font-weight:
 .tapeout-result{padding:25px;border:1px solid var(--border);border-radius:12px;background:var(--panel,#111);margin:18px 0}.tapeout-result h3{font-family:var(--display);font-weight:400;font-size:25px;margin:0 0 12px}.tapeout-result p{color:#aaa;font-size:13px;line-height:1.7}.tapeout-result dl{display:grid;gap:8px;margin-top:20px}.tapeout-result dt{color:#888;font-size:11px}.tapeout-result dd{margin:0 0 10px;font-size:13px;overflow-wrap:anywhere}.tapeout-result a{font-family:var(--font);font-size:12px}.field[hidden]{display:none}#claim-tapeout{text-align:left}#claim-tapeout h3{font-size:22px}@media(max-width:950px){nav{gap:14px}}@media(max-width:650px){nav{gap:20px}.nav{font-size:11px}.tapeout-result{padding:18px}}@media(max-width:380px){nav{gap:13px}}
 
 .verification-code{letter-spacing:8px;font-variant-numeric:tabular-nums;font-size:26px!important;text-align:center}
+
+/* TapeOut social: posts, badges, inbox tabs and site previews, in the original Khasi style. */
+.feed{display:flex;flex-direction:column;gap:14px;margin-top:22px}
+.post{border:1px solid var(--border);border-radius:10px;background:#101010;padding:20px;transition:border-color .2s}
+.post:hover{border-color:#454545}
+.post-head{display:flex;align-items:center;gap:13px;margin-bottom:14px}
+.avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--lime);color:#080808;font-family:var(--display);font-size:15px;flex:none}
+.post-meta{display:flex;flex-direction:column;gap:4px;min-width:0}
+.post-meta small{color:var(--muted);font-size:11px}
+.post-name{background:none;border:0;color:white;font-family:var(--display);font-size:18px;padding:0;text-align:left}
+.post-name:hover{color:var(--lime)}
+.post-subject{font-size:19px;margin-bottom:8px}
+.post-body{white-space:pre-wrap;overflow-wrap:anywhere;color:#e4e4e0;font-size:15px;line-height:1.7}
+.post-body.sealed,.post-body.muted,.muted{color:#9a9a9a;font-size:13px}
+.post-foot{display:flex;gap:18px;align-items:center;border-top:1px solid var(--border);margin-top:16px;padding-top:6px}
+.textbtn.subtle{color:#777;margin-left:auto}
+.badge{display:inline-block;font:700 10px var(--font);letter-spacing:1px;border-radius:4px;padding:3px 6px;vertical-align:middle}
+.badge.vip{background:var(--lime);color:#080808}
+.badge.big{font-size:14px;padding:6px 10px;margin-left:8px}
+.wallet .badge{margin-left:6px}
+.composer textarea{min-height:110px}
+.tabs{display:flex;gap:10px;margin:26px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.site-box{border:1px solid var(--border);border-radius:10px;background:#101010;padding:14px}
+.site-frame{width:100%;height:420px;border:0;border-radius:6px;background:white}
+.giftcard .amount{font-size:40px;overflow-wrap:anywhere}
+.field[hidden]{display:none}
+@media(max-width:650px){.site-frame{height:320px}.post{padding:16px}.post-name{font-size:16px}nav{gap:16px}.nav{font-size:12px}}
+@media(max-width:380px){nav{gap:11px}.nav{font-size:11px}}

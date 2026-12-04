@@ -1,0 +1,4 @@
+{
+  "acceptHubs": [],
+  "_acceptHubs": "Extra X Layer DeWEB hub implementations Khasi may post through after the user acknowledges they are not on TAP-10's accepted list. Empty = strict TAP-10 behaviour (no posting while the hub is unlisted). See README, Hub status."
+}

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {isAddress,getAddress} from 'ethers';
+import {isAddress,checksum as getAddress} from '../src/social.js';
 import {createWalletSession} from '../src/wallet-session.js';
 const A='0x1111111111111111111111111111111111111111',B='0x2222222222222222222222222222222222222222';
 class Provider extends EventEmitter{

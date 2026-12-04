@@ -1,24 +1,24 @@
 {
   "name": "khasi",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "compile": "node scripts/compile.mjs",
     "build": "node scripts/build.mjs",
-    "check": "node --check src/app.js && node --check src/server.js",
+    "check": "node --check src/app.js && node --check src/server.js && node --check src/social.js",
     "test": "node --test tests/*.test.mjs",
+    "test:mainnet": "node --test tests/mainnet/*.test.mjs",
     "deploy": "npm run build && wrangler deploy",
     "dev": "node scripts/preview.mjs",
-    "build:deweb": "node scripts/build-deweb.mjs",
-    "verify:live": "node scripts/verify-live.mjs"
+    "build:deweb": "node scripts/build-deweb.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.12",
-    "ganache": "^7.9.2",
-    "solc": "^0.8.30",
     "wrangler": "^4.0.0"
   },
   "dependencies": {
-    "ethers": "^6.15.0"
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
   }
 }

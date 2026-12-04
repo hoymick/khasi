@@ -1,0 +1,30 @@
+{
+  "checkedAt": "2026-12-04T22:30:00Z",
+  "chainId": 196,
+  "nodes": ["https://rpc.xlayer.tech", "https://xlayerrpc.okx.com", "https://xlayer.drpc.org"],
+  "tapekit": { "repository": "https://github.com/TapeOutProtocol/TapeKit", "commit": "ebf861bced437b99f20b71deb1445340ea018206" },
+  "processorFactory": "0x1f09DAeFA827f02CBb40967cc91b259763760761",
+  "processorCount": 485,
+  "deWebHub": {
+    "proxy": "0xe61A9C7213a6Aa616C246a2B569e555B417b25ee",
+    "owner": "0x571d447f4f24688eC35Ccf07f1D6993655F6aF15",
+    "sealed": false,
+    "tap10AcceptedImplementation": "0xdCC57797089eBD9f26e686379A4323f353a3f9C6",
+    "currentImplementation": "0xf6b86f44bd039bacc8d3670971d556202d579261",
+    "upgradedAtBlock": 76218561,
+    "upgradedAt": "2026-11-18T07:39:57Z",
+    "upgradeTransaction": "0xf6218f8a3817ccb48be761f6030ac0f4f23b9850cb7b620beeb47303d3bc83c5",
+    "note": "The current implementation is not listed in TAP-10 (TAPs 527477e) or TapeKit main (ebf861b). Its runtime code differs from the listed one beyond constructor immutables (circuitCodehash() removed). TAP-10 13.8 says clients must not send while the hub is not accepted; Khasi's default build follows that."
+  },
+  "boards": {
+    "square": { "label": "khasi:board:square:v1", "address": "0xe867d2b67732714a576a306a25aa4a933b7d1bc4", "endpoint": "0x0000000000000000000000c4e867d2b67732714a576a306a25aa4a933b7d1bc4" },
+    "lounge": { "label": "khasi:board:vip-lounge:v1", "address": "0x254d4a6bcfc687ca703dec5de1f92aca75e86791", "endpoint": "0x0000000000000000000000c4254d4a6bcfc687ca703dec5de1f92aca75e86791" }
+  },
+  "postSimulation": {
+    "method": "eth_call and eth_estimateGas of the hub send() transaction built by Khasi; nothing signed or sent",
+    "sender": "#1@2.0 (holder 0x571d447f4f24688eC35Ccf07f1D6993655F6aF15)",
+    "holderResult": "success, gas estimate 0x28b1e, returned inbox index 0",
+    "nonHolderResult": "reverted NotHolder (0x7623fb52)"
+  },
+  "tapesendDomain": "www.tapesend.com redirected to a GoDaddy parking page (/lander) on 2026-12-04; Khasi links to TapeKit's apps/tapesend source instead."
+}

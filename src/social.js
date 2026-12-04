@@ -1,0 +1,347 @@
+// Khasi's TapeOut layer: membership checks, public boards, inboxes, profiles and posting.
+// Everything is read from X Layer mainnet (196) through TapeKit (TAP-10 reference implementation).
+// Khasi only sends PUBLIC TapeSend messages (payload kind 0x00). It never asks for the TapeSend
+// key-derivation signature: TAP-10 §14.2 reserves that for the official TapeSend client.
+import { createTapeSendChain, endpointId, parseEndpointId, HUB_MAINNET } from './vendor/tapekit/send/module/src/chain.js';
+import { encodePublic, parsePayload } from './vendor/tapekit/send/module/src/payload.js';
+import { encodeContent, decodeContent, displayText } from './vendor/tapekit/send/module/src/content.js';
+import { XLAYER_MAINNET } from './vendor/tapekit/kernel/src/config.js';
+import { createChainKernel } from './vendor/tapekit/kernel/src/kernel.js';
+import { parseInput, formatLabel, InputError } from './vendor/tapekit/kernel/src/name.js';
+import { keccakHex, toChecksumAddress } from './vendor/tapekit/kernel/src/keccak.js';
+
+export const CHAIN_ID = 196;
+export const CHAIN_HEX = '0xc4';
+export const EXPLORER = 'https://www.okx.com/web3/explorer/xlayer';
+// www.tapesend.com (the only origin TAP-10 allows to derive keys) is a parked domain as of 2026-12-04,
+// so Khasi points people to TapeOut's source for the official TapeSend client instead.
+export const TAPESEND_SOURCE = 'https://github.com/TapeOutProtocol/TapeKit/tree/main/apps/tapesend';
+export const VIP_MIN_CIRCUITS = 3;
+export const BODY_MAX_BYTES = 4000;
+export const MULTICALL3 = '0xca11bde05977b3631167028862be2a173976ca11';
+export const HUB = HUB_MAINNET;
+
+const ZERO32 = '0x' + '0'.repeat(64);
+const lower = (s) => String(s).toLowerCase();
+const hexToBytes = (h) => { const s = h.replace(/^0x/, ''); const out = new Uint8Array(s.length / 2); for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16); return out; };
+const bytesToHex = (b) => '0x' + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const word = (n) => BigInt(n).toString(16).padStart(64, '0');
+
+export const isAddress = (a) => typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a);
+export const checksum = (a) => toChecksumAddress(lower(a));
+
+/**
+ * Board endpoints. A board is an ownerless TapeSend inbox: its address is derived from a fixed
+ * label, so no circuit holder controls it and nobody can read private mail sent to it. Posts are
+ * public messages from holders' containers, stored in the DeWEB hub on X Layer.
+ */
+export const boardAddress = (label) => '0x' + keccakHex(new TextEncoder().encode(label)).slice(-40);
+export const BOARDS = Object.freeze({
+  square: Object.freeze({ key: 'square', title: 'The Square', label: 'khasi:board:square:v1', vipOnly: false }),
+  lounge: Object.freeze({ key: 'lounge', title: 'VIP Lounge', label: 'khasi:board:vip-lounge:v1', vipOnly: true }),
+});
+export const boardEndpoint = (board) => endpointId(CHAIN_ID, boardAddress(BOARDS[board].label));
+
+/** Parse a .tape name typed by a user and require it to be an X Layer name (area code 2). */
+export function parseTapeName(raw) {
+  const value = String(raw || '').trim();
+  if (!value) throw new InputError('input.empty');
+  const parsed = parseInput(value);
+  if (parsed.kind === 'name' && parsed.area !== XLAYER_MAINNET.area) {
+    throw new Error(`${formatLabel(parsed.tokenId, parsed.cpu, parsed.area)} is not an X Layer name. X Layer names look like 5.2.12 (circuit 5, area 2, processor 12).`);
+  }
+  return parsed;
+}
+export const labelOf = (tokenId, cpu) => formatLabel(tokenId, cpu, XLAYER_MAINNET.area);
+export const shortNameOf = (tokenId, cpu) => `${BigInt(tokenId)}.${XLAYER_MAINNET.area}.${BigInt(cpu)}`;
+
+/** Build a TAP-10 public payload (format 0x02, kind 0x00) for a message body. */
+export function buildPublicPayload(body, { subject, now = Date.now() } = {}) {
+  const text = String(body ?? '').trim();
+  if (!text) throw new Error('Write something first.');
+  const content = encodeContent({ body: text, ...(subject ? { subject } : {}), ts: Math.floor(now) });
+  if (content.length > BODY_MAX_BYTES) throw new Error(`Posts are limited to ${BODY_MAX_BYTES} bytes so they stay cheap to publish.`);
+  return encodePublic(content);
+}
+
+/** Decode a payload fetched from the hub into something safe to display. */
+export function readPayload(payload) {
+  let p;
+  try { p = parsePayload(payload); } catch (e) { return { status: e.code === 'damaged' ? 'damaged' : 'unsupported' }; }
+  if (p.kind === 'sealed') return { status: 'sealed', slots: p.slots.length };
+  let c;
+  try { c = decodeContent(p.content); } catch (e) { return { status: e.code === 'unsupported' ? 'unsupported' : 'damaged' }; }
+  if (c.kind !== 'message') return { status: 'unsupported' };
+  return { status: 'ok', subject: c.subject ? displayText(c.subject) : '', body: displayText(c.body), droppedAttachments: c.badAttachments || 0, attachments: c.attachments.length };
+}
+
+// ---------- Multicall3 aggregate3 (read-only batching) ----------
+
+export function encodeAggregate3(calls) {
+  const n = calls.length;
+  const tuples = calls.map(({ target, data }) => {
+    const bytes = data.replace(/^0x/, '');
+    const len = bytes.length / 2;
+    const padded = bytes.padEnd(Math.ceil(len / 32) * 64, '0');
+    return word(BigInt(target)) + word(1) + word(0x60) + word(len) + padded;
+  });
+  let offset = n * 32;
+  const offsets = tuples.map((t) => { const o = offset; offset += t.length / 2; return word(o); });
+  return '0x82ad56cb' + word(0x20) + word(n) + offsets.join('') + tuples.join('');
+}
+
+export function decodeAggregate3(hex) {
+  const h = hex.replace(/^0x/, '');
+  const at = (byte) => BigInt('0x' + (h.slice(byte * 2, byte * 2 + 64) || '0'));
+  const base = Number(at(0));
+  const n = Number(at(base));
+  if (n > 5000) throw new Error('bad multicall result');
+  const head = base + 32;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = head + Number(at(head + i * 32));
+    const success = at(t) === 1n;
+    const d = t + Number(at(t + 32));
+    const len = Number(at(d));
+    out.push({ success, data: '0x' + h.slice((d + 32) * 2, (d + 32 + len) * 2) });
+  }
+  return out;
+}
+
+const SEL = { cpuCount: '0xa94da8a7', cpuAt: '0x4bc7cbbd', balanceOf: '0x70a08231', ownerOf: '0x6352211e' };
+
+/**
+ * One Khasi client per page. Reads go through TapeKit's multi-node RPC: membership counts use
+ * default agreement (two operators agree); identities, keys and hub inbox/outbox use strict agreement.
+ */
+export class HubChangedError extends Error {
+  constructor(implementation) {
+    super('The TapeOut messaging hub on X Layer runs code that is not in TAP-10\'s accepted list (hub-changed), so Khasi will not send.');
+    this.code = 'hub-changed';
+    this.implementation = implementation;
+  }
+}
+
+/**
+ * @param {{ fetchImpl?: typeof fetch, rpcUrls?: string[], acceptHubs?: string[] }} [o]
+ *   acceptHubs: extra X Layer hub implementations the operator chose to allow AFTER the user
+ *   explicitly acknowledges that they are not in TAP-10's accepted list. Empty by default (fail-closed).
+ */
+// thirdweb's X Layer node forwards to OKX (TapeKit counts it as the OKX operator) and refuses
+// browser POSTs from most origins, so Khasi reads from the two independent operators directly.
+export const XLAYER_NODES = Object.freeze(['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com', 'https://xlayer.drpc.org']);
+
+export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = [] } = {}) {
+  const extraHubs = acceptHubs.map(lower);
+  const chain = createTapeSendChain({ network: XLAYER_MAINNET, fetchImpl, rpcUrls });
+  const rpc = chain.rpc;
+  let processors = null; // [address] by processor number
+  const identityCache = new Map(); // container -> identity
+  const memberCache = new Map(); // holder -> { at, value }
+  const payloadCache = new Map(); // message id -> decoded payload
+
+  async function call(to, data, block = 'latest') {
+    const [oc] = await rpc.many([{ method: 'eth_call', params: [{ to, data }, block] }]);
+    if (!oc || !oc.ok) throw new Error('X Layer nodes did not agree on a read. Try again in a moment.');
+    return String(oc.value);
+  }
+  async function multicall(calls, block) {
+    const out = [];
+    for (let i = 0; i < calls.length; i += 250) out.push(...decodeAggregate3(await call(MULTICALL3, encodeAggregate3(calls.slice(i, i + 250)), block)));
+    return out;
+  }
+  async function processorList(block) {
+    const count = Number(BigInt(await call(XLAYER_MAINNET.factory, SEL.cpuCount, block)));
+    if (!processors) processors = [];
+    if (processors.length < count) {
+      const need = [];
+      for (let i = processors.length; i < count; i++) need.push({ target: XLAYER_MAINNET.factory, data: SEL.cpuAt + word(i) });
+      const got = await multicall(need, block);
+      for (const r of got) {
+        if (!r.success) throw new Error('Could not read the TapeOut processor list.');
+        processors.push('0x' + r.data.slice(-40));
+      }
+    }
+    return processors.slice(0, count);
+  }
+
+  /**
+   * Count the TapeOut circuits a wallet holds on X Layer (balanceOf on every registered processor).
+   * Returns { count, vip, member, byProcessor: [{ cpu, address, balance }] }.
+   */
+  async function membership(wallet, { fresh = false } = {}) {
+    if (!isAddress(wallet)) throw new Error('Connect a wallet first.');
+    const key = lower(wallet);
+    const hit = memberCache.get(key);
+    if (!fresh && hit && Date.now() - hit.at < 120_000) return hit.value;
+    const block = await rpc.pinBlock();
+    const list = await processorList(block);
+    const res = await multicall(list.map((address) => ({ target: address, data: SEL.balanceOf + word(BigInt(key)) })), block);
+    const byProcessor = [];
+    let count = 0n;
+    res.forEach((r, cpu) => {
+      if (!r.success || r.data.length < 66) return;
+      const balance = BigInt(r.data.slice(0, 66));
+      if (balance > 0n) { byProcessor.push({ cpu, address: list[cpu], balance: Number(balance) }); count += balance; }
+    });
+    const value = { wallet: key, count: Number(count), member: count > 0n, vip: count >= BigInt(VIP_MIN_CIRCUITS), byProcessor, block };
+    memberCache.set(key, { at: Date.now(), value });
+    return value;
+  }
+
+  /**
+   * Find the circuit IDs a wallet holds, for processors where it has a balance.
+   * Processors do not enumerate owners, so this scans ownerOf(1..maxId). Circuits above maxId
+   * can still be used by typing their name.
+   */
+  async function findCircuits(wallet, member, { maxId = 300 } = {}) {
+    const key = lower(wallet);
+    const found = [];
+    for (const p of member.byProcessor.slice(0, 12)) {
+      const calls = [];
+      for (let id = 1; id <= maxId; id++) calls.push({ target: p.address, data: SEL.ownerOf + word(id) });
+      const res = await multicall(calls, member.block);
+      res.forEach((r, i) => {
+        if (r.success && r.data.length >= 66 && lower('0x' + r.data.slice(26, 66)) === key) found.push({ cpu: p.cpu, tokenId: i + 1, label: labelOf(i + 1, p.cpu), name: shortNameOf(i + 1, p.cpu) });
+      });
+    }
+    return found;
+  }
+
+  /** Resolve a .tape name, container address or processor#ID to a full TAP-10 endpoint view (strict reads). */
+  async function resolve(input) {
+    const parsed = typeof input === 'string' ? parseTapeName(input) : input;
+    const r = await chain.resolveEndpoint(parsed);
+    if (r.container) identityCache.set(r.container, r);
+    return r;
+  }
+
+  /** Reverse-resolve a sender container to its name; cached for the page's lifetime. */
+  async function identify(container, block) {
+    const c = lower(container);
+    if (identityCache.has(c)) return identityCache.get(c);
+    const { identity } = await chain.identity.resolveIdentity({ kind: 'container', container: c }, block || (await rpc.pinBlock()));
+    const v = identity && identity.status === 'ok'
+      ? { container: c, label: labelOf(identity.tokenId, identity.cpu), name: shortNameOf(identity.tokenId, identity.cpu), holder: identity.holder ? lower(identity.holder) : null, cpuName: identity.cpuName || '', opened: identity.opened }
+      : { container: c, label: null, holder: null, status: identity ? identity.status : 'unavailable' };
+    identityCache.set(c, v);
+    return v;
+  }
+
+  async function decode(entry) {
+    if (payloadCache.has(entry.id)) return payloadCache.get(entry.id);
+    let out;
+    try {
+      const { payload, ref } = await chain.fetchMessage(entry);
+      out = { ...readPayload(payload), ref };
+    } catch {
+      out = { status: 'unavailable' };
+    }
+    if (out.status !== 'unavailable') payloadCache.set(entry.id, out);
+    return out;
+  }
+
+  /**
+   * Load messages for a mailbox (board or holder inbox), newest first, with decoded content and
+   * sender names. TAP-10 §18.4: identical (from, to, digest) messages are shown once; a sender the
+   * reader has muted is not fetched; at most `perSender` messages per sender per page are fetched.
+   */
+  async function loadMailbox(endpoint, { before, limit = 20, muted = [], perSender = 3 } = {}) {
+    const page = await chain.inbox(endpoint, { before, limit });
+    const seen = new Set();
+    const perFrom = new Map();
+    const items = [];
+    let folded = 0;
+    for (const e of page.items) {
+      const dup = `${e.from}|${e.to}|${e.digest}`;
+      if (seen.has(dup)) continue;
+      seen.add(dup);
+      if (muted.includes(e.from)) { folded++; continue; }
+      const n = (perFrom.get(e.from) || 0) + 1;
+      perFrom.set(e.from, n);
+      if (n > perSender) { folded++; continue; }
+      items.push(e);
+    }
+    const decoded = await Promise.all(items.map(async (e) => ({ ...e, sender: await identify(e.from, page.block).catch(() => ({ container: e.from, label: null })), content: await decode(e) })));
+    return { count: page.count, next: page.next, items: decoded, folded, block: page.block };
+  }
+
+  /** Messages a container has sent (its outbox), optionally only those to one endpoint. */
+  async function loadSent(container, { before, limit = 30, to } = {}) {
+    const page = await chain.outbox(container, { before, limit });
+    const list = to ? page.items.filter((e) => e.to === lower(to)) : page.items;
+    const decoded = await Promise.all(list.map(async (e) => ({ ...e, content: await decode(e) })));
+    return { count: page.count, next: page.next, items: decoded, block: page.block };
+  }
+
+  /**
+   * Check that a wallet may post from a circuit (TAP-10 §20 steps 1–2), and return the
+   * transaction to sign. The hub must be accepted and the processor implementation unchanged.
+   */
+  async function prepareSend({ from, to, body, wallet, ref = ZERO32, acknowledgedUnlistedHub = false }) {
+    const sender = typeof from === 'object' && from.circuits ? from : await resolve(from);
+    if (sender.status === 'not-opened') throw new Error(`${sender.label} is not opened yet. Open its container in TapeOut first, then post from it.`);
+    if (sender.status !== 'ok') throw new Error(`${sender.label || 'That circuit'} cannot send (${sender.status}).`);
+    if (!sender.holder || lower(sender.holder) !== lower(wallet)) throw new Error(`Your connected wallet does not hold ${sender.label}.`);
+    if (!sender.hub || !sender.hub.expectedImplementation) {
+      const impl = sender.hub && sender.hub.implementation;
+      if (!impl || !extraHubs.includes(lower(impl)) || !acknowledgedUnlistedHub) throw new HubChangedError(impl || null);
+    }
+    if (!sender.factory || !sender.factory.circuitsIntact) throw new Error('TapeOut circuits changed implementation, so messaging is stopped (TAP-10 circuits-changed).');
+    if (!parseEndpointId(to)) throw new Error('Bad recipient.');
+    const payload = buildPublicPayload(body);
+    const tx = chain.encodeSend({ circuits: sender.circuits, tokenId: sender.tokenId, to, ref, payload });
+    return { sender, tx, payload };
+  }
+
+  /** Recipient check for a direct message: public messages only when the recipient has no usable key (TAP-10 §14.4). */
+  async function directTarget(input) {
+    const r = await resolve(input);
+    if (r.status !== 'ok' && r.status !== 'not-opened') throw new Error(`${input} could not be resolved (${r.status}).`);
+    return { ...r, privateOnly: !!(r.key && r.key.usable) };
+  }
+
+  /** Poll one node at a time for a receipt (a hint only; the hub inbox is re-read with strict agreement afterwards). */
+  async function receipt(hash) {
+    const doFetch = fetchImpl || globalThis.fetch.bind(globalThis);
+    for (const url of rpc.urls) {
+      try {
+        const r = await doFetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [hash] }) });
+        if (!r.ok) continue;
+        const j = await r.json();
+        if (j && j.result) return j.result;
+        if (j && j.result === null) return null;
+      } catch { /* try the next node */ }
+    }
+    return null;
+  }
+
+  async function trustStatus() {
+    const block = await rpc.pinBlock();
+    const [factory, hub] = await Promise.all([chain.factoryStatus(block), chain.hubStatus(block)]);
+    return { factory, hub, block };
+  }
+
+  /**
+   * A holder's .tape website, read and SHA-256-verified by TapeKit's kernel. Only sites whose
+   * container or name is paid (status ok) are shown, as TAP-10 §6 asks of compliant viewers.
+   */
+  let kernel = null;
+  async function site(input) {
+    kernel = kernel || createChainKernel({ network: XLAYER_MAINNET, rpc });
+    const res = await kernel.resolve(typeof input === 'string' ? parseTapeName(input) : input);
+    if (res.status !== 'ok') return { status: res.status };
+    const man = await kernel.manifest(res);
+    const entry = man.pathSet.has('index.html') ? 'index.html' : man.fallback || man.paths[0];
+    if (!entry) return { status: 'empty', paths: 0 };
+    const file = await kernel.getFile(res, man, entry);
+    if (!file || file.status !== 'ok' || !file.bytes) return { status: file ? file.status : 'missing', paths: man.paths.length };
+    return { status: 'ok', path: file.path, bytes: file.bytes, size: file.bytes.length, paths: man.paths.length, paidUntil: res.paidUntil || null };
+  }
+
+  const hubAllowance = (hub) => (hub && hub.expectedImplementation ? 'accepted' : hub && extraHubs.includes(lower(hub.implementation)) ? 'needs-ack' : 'blocked');
+
+  return { chain, rpc, hubAllowance, site, membership, findCircuits, resolve, identify, loadMailbox, loadSent, prepareSend, directTarget, receipt, trustStatus };
+}
+
+export { endpointId, parseEndpointId, bytesToHex, hexToBytes };

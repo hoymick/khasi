@@ -1,57 +1,20 @@
-import {readTapeOutCircuit} from './tapeout.js';
-import {verifyMessage,isAddress,getAddress} from 'ethers';
-const html=APP_HTML;
-const COOKIE='__Host-khasi_session',EMAIL_CODE='__Host-khasi_email_code';
-const enc=new TextEncoder();const now=()=>Math.floor(Date.now()/1000);const random=()=>crypto.randomUUID()+crypto.randomUUID();
-const digest=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
-const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
-const cookie=(name,value,maxAge)=>`${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
-const cookies=request=>Object.fromEntries((request.headers.get('Cookie')||'').split(';').map(s=>s.trim().split('=')));
-const cleanProfile=rows=>{if(!rows.length)return null;const p={};for(const r of rows){if(r.provider==='email')p.email=r.display_name;else if(r.provider==='wallet')p.wallet=r.subject;}return p};
-async function session(request,env){const token=cookies(request)[COOKIE];if(!token||!env.AUTH_DB)return null;return env.AUTH_DB.prepare('SELECT user_id FROM sessions WHERE token_hash=? AND expires>?').bind(await digest(token),now()).first()}
-async function profile(request,env){const s=await session(request,env);if(!s)return null;const r=await env.AUTH_DB.prepare('SELECT provider,subject,display_name FROM identities WHERE user_id=?').bind(s.user_id).all();return cleanProfile(r.results||[])}
-async function issue(env,purpose,payload,ttl=900){const token=random();await env.AUTH_DB.prepare('INSERT INTO auth_tokens(token_hash,purpose,payload,expires) VALUES(?,?,?,?)').bind(await digest(token),purpose,JSON.stringify(payload),now()+ttl).run();return token}
-async function consume(env,token,purpose){if(!token||token.length>160)throw Error('Invalid or expired verification.');const row=await env.AUTH_DB.prepare('DELETE FROM auth_tokens WHERE token_hash=? AND purpose=? AND expires>? RETURNING payload').bind(await digest(token),purpose,now()).first();if(!row)throw Error('This verification has expired or was already used.');return JSON.parse(row.payload)}
-async function finishIdentity(request,env,provider,subject,displayName,linkUser){const current=await session(request,env);if(linkUser&&current?.user_id!==linkUser)throw Error('Sign in to the original account before linking this identity.');const existing=await env.AUTH_DB.prepare('SELECT user_id FROM identities WHERE provider=? AND subject=?').bind(provider,subject).first();let uid;if(linkUser){if(existing&&existing.user_id!==linkUser)throw Error('This identity is already linked to another Khasi account.');uid=linkUser}else uid=existing?.user_id||crypto.randomUUID();await env.AUTH_DB.prepare('INSERT OR IGNORE INTO profiles(id,created_at) VALUES(?,?)').bind(uid,now()).run();await env.AUTH_DB.prepare('INSERT INTO identities(provider,subject,user_id,display_name) VALUES(?,?,?,?) ON CONFLICT(provider,subject) DO UPDATE SET display_name=excluded.display_name WHERE user_id=excluded.user_id').bind(provider,subject,uid,displayName).run();const check=await env.AUTH_DB.prepare('SELECT user_id FROM identities WHERE provider=? AND subject=?').bind(provider,subject).first();if(check?.user_id!==uid)throw Error('Unable to link this identity.');const token=random();await env.AUTH_DB.prepare('INSERT INTO sessions(token_hash,user_id,expires) VALUES(?,?,?)').bind(await digest(token),uid,now()+604800).run();return token}
-async function body(request){if(Number(request.headers.get('content-length')||0)>4096)throw Error('Request too large.');const t=await request.text();if(t.length>4096)throw Error('Request too large.');return JSON.parse(t)}
-function sameOrigin(request){if(request.headers.get('Origin')!==new URL(request.url).origin)throw Error('Request origin was rejected.')}
-function config(env){return {email:!!(env.AUTH_DB&&env.RESEND_API_KEY&&env.EMAIL_FROM)}}
-function registrationCode(){const values=new Uint32Array(1),limit=Math.floor(0x100000000/1000000)*1000000;do{crypto.getRandomValues(values)}while(values[0]>=limit);return String(values[0]%1000000).padStart(6,'0')}
-async function emailRate(env,key,limit,ttl){const hash=await digest('email-rate:'+key),time=now();return !!await env.AUTH_DB.prepare(`INSERT INTO auth_tokens(token_hash,purpose,payload,expires) VALUES(?,'rate','{"count":1}',?) ON CONFLICT(token_hash) DO UPDATE SET payload=CASE WHEN expires<=? THEN '{"count":1}' ELSE json_set(payload,'$.count',coalesce(json_extract(payload,'$.count'),0)+1) END,expires=CASE WHEN expires<=? THEN excluded.expires ELSE expires END WHERE expires<=? OR coalesce(json_extract(payload,'$.count'),0)<? RETURNING token_hash`).bind(hash,time+ttl,time,time,time,limit).first()}
-async function emailPending(request,env){if(!env.AUTH_DB)return null;const nonce=cookies(request)[EMAIL_CODE];if(!nonce||nonce.length>160)return null;const row=await env.AUTH_DB.prepare("SELECT payload,expires FROM auth_tokens WHERE token_hash=? AND purpose='email-code' AND expires>? AND json_extract(payload,'$.attempts')<5").bind(await digest(nonce),now()).first();if(!row)return null;const p=JSON.parse(row.payload);return{email:p.email,expiresIn:row.expires-now(),resendAfter:Math.max(0,p.resendAt-now())}}
-async function auth(request,env){const url=new URL(request.url),path=url.pathname,origin=url.origin,providers=config(env);if(/^\/api\/auth\/(x|discord)(?:\/|$)/.test(path))return json({error:'Not found'},404);if(path==='/api/auth/status')return json({providers,profile:await profile(request,env),storage:!!env.AUTH_DB,emailVerification:await emailPending(request,env)});if(!env.AUTH_DB)return json({error:'Account registration is awaiting database setup.'},503);
-if(request.method==='POST')sameOrigin(request);
-if(path==='/api/auth/logout'&&request.method==='POST'){const token=cookies(request)[COOKIE];if(token)await env.AUTH_DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await digest(token)).run();return json({ok:true},200,{'Set-Cookie':cookie(COOKIE,'',0)})}
-if(path==='/api/auth/email/register'&&request.method==='POST'){
- if(!providers.email)return json({error:'Email registration is temporarily unavailable. Please try again later.'},503);
- const d=await body(request),email=String(d.email||'').trim().toLowerCase();
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)throw Error('Enter a valid email address.');
- const current=await profile(request,env);if(current?.email)return json({error:'Your account already has a verified email address.'},409);
- const allowed=await emailRate(env,'cooldown:'+email,1,60);if(!allowed)return json({error:'Wait one minute before requesting another code.'},429);
- if(!await emailRate(env,'hour:'+email,10,3600))return json({error:'Too many code requests. Try again later.'},429);
- const ip=request.headers.get('CF-Connecting-IP');if(ip&&!await emailRate(env,'ip:'+ip,30,3600))return json({error:'Too many registration requests. Try again later.'},429);
- const s=await session(request,env),nonce=random(),hash=await digest(nonce),code=registrationCode(),expires=now()+600;
- const payload=JSON.stringify({email,linkUser:s?.user_id||null,codeHash:await digest(nonce+':'+code),attempts:0,resendAt:now()+60});
- await env.AUTH_DB.prepare('INSERT INTO auth_tokens(token_hash,purpose,payload,expires) VALUES(?,?,?,?)').bind(hash,'email-code-pending',payload,expires).run();
- try{
-  const result=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:env.EMAIL_FROM,to:[email],subject:'Your Khasi verification code',text:'Your Khasi verification code is: '+code+'\n\nEnter it in the browser where you started registration. It expires in 10 minutes and can be used once. Do not share this code.\n\nIf you did not request this, ignore this email.'}),signal:AbortSignal.timeout(15000)});
-  if(!result.ok)throw Error('Email delivery failed. Please try again in one minute.');
-  await env.AUTH_DB.batch([env.AUTH_DB.prepare("DELETE FROM auth_tokens WHERE purpose='email-code' AND json_extract(payload,'$.email')=?").bind(email),env.AUTH_DB.prepare("UPDATE auth_tokens SET purpose='email-code' WHERE token_hash=? AND purpose='email-code-pending'").bind(hash)]);
- }catch(e){await env.AUTH_DB.prepare('DELETE FROM auth_tokens WHERE token_hash=?').bind(hash).run();return json({error:'The email service could not send your code. Please try again in one minute.'},502)}
- return json({ok:true,expiresIn:600,resendAfter:60},200,{'Set-Cookie':cookie(EMAIL_CODE,nonce,600)});
-}
-if(path==='/api/auth/email/verify'&&request.method==='POST'){
- const d=await body(request),nonce=cookies(request)[EMAIL_CODE];if(!nonce||nonce.length>160)return json({error:'Request a new code in this browser.'},400);
- const hash=await digest(nonce),row=await env.AUTH_DB.prepare("UPDATE auth_tokens SET payload=json_set(payload,'$.attempts',json_extract(payload,'$.attempts')+1) WHERE token_hash=? AND purpose='email-code' AND expires>? AND json_extract(payload,'$.attempts')<5 RETURNING payload").bind(hash,now()).first();
- if(!row)return json({error:'The code expired or the attempt limit was reached. Request a new code.'},400);
- const challenge=JSON.parse(row.payload),code=String(d.code||'').trim();
- if(!/^\d{6}$/.test(code)||await digest(nonce+':'+code)!==challenge.codeHash){if(challenge.attempts>=5)await env.AUTH_DB.prepare('DELETE FROM auth_tokens WHERE token_hash=?').bind(hash).run();return json({error:'Incorrect or expired code. Request a new code after five attempts.'},400)}
- const used=await consume(env,nonce,'email-code');const token=await finishIdentity(request,env,'email',used.email,used.email,used.linkUser);
- const headers=new Headers({'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});headers.append('Set-Cookie',cookie(COOKIE,token,604800));headers.append('Set-Cookie',cookie(EMAIL_CODE,'',0));
- return new Response(JSON.stringify({ok:true,verified:true}),{headers});
-}
-if(path==='/api/auth/email/cancel'&&request.method==='POST'){const nonce=cookies(request)[EMAIL_CODE];if(nonce&&nonce.length<=160)await env.AUTH_DB.prepare("DELETE FROM auth_tokens WHERE token_hash=? AND purpose='email-code'").bind(await digest(nonce)).run();return json({ok:true},200,{'Set-Cookie':cookie(EMAIL_CODE,'',0)})}
-if(path==='/api/auth/wallet/challenge'&&request.method==='POST'){const s=await session(request,env);if(!s)return json({error:'Sign in before linking a wallet.'},401);const d=await body(request);if(!isAddress(d.address))throw Error('Invalid wallet address.');const wallet=getAddress(d.address),nonce=random(),message=`Khasi wallet verification\nOrigin: ${origin}\nAccount: ${s.user_id}\nWallet: ${wallet}\nNonce: ${nonce}\nExpires: ${new Date((now()+300)*1000).toISOString()}\n\nThis signature links your wallet to your Khasi profile. It does not approve a transaction.`;const token=await issue(env,'wallet',{user:s.user_id,wallet,message},300);return json({nonce:token,message})}
-if(path==='/api/auth/wallet/verify'&&request.method==='POST'){const s=await session(request,env);if(!s)return json({error:'Sign in before linking a wallet.'},401);const d=await body(request),challenge=await consume(env,d.nonce,'wallet');if(challenge.user!==s.user_id||verifyMessage(challenge.message,d.signature).toLowerCase()!==challenge.wallet.toLowerCase())throw Error('Wallet ownership could not be verified.');await finishIdentity(request,env,'wallet',challenge.wallet.toLowerCase(),challenge.wallet,s.user_id);return json({ok:true})}
-return json({error:'Not found'},404)}
-export default {async fetch(request,env){try{const path=new URL(request.url).pathname;if(path==='/api/tapeout'&&request.method==='GET'){const q=new URL(request.url).searchParams;try{return json(await readTapeOutCircuit({processor:q.get('processor')??'',circuit:q.get('circuit')??'',creator:q.get('creator')||''}))}catch(e){return json({error:String(e.message||'Unable to verify circuit').slice(0,220)},422)}}if(path==='/api/config')return json({chainId:1952,contract:env.KHASI_CONTRACT||null});if(path.startsWith('/api/auth/'))return await auth(request,env);if(path==='/'||path==='/index.html')return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"}});return new Response('Not found',{status:404})}catch(e){return json({error:String(e.message||'Request failed').slice(0,200)},400)}},async scheduled(_,env){if(!env.AUTH_DB)return;await env.AUTH_DB.batch([env.AUTH_DB.prepare('DELETE FROM sessions WHERE expires<?').bind(now()),env.AUTH_DB.prepare('DELETE FROM auth_tokens WHERE expires<?').bind(now())])}};
+// Serves the single-page app. Khasi has no backend state: every read and write goes from the
+// browser to X Layer nodes and the user's own wallet.
+const html = APP_HTML;
+const headers = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Cache-Control': 'no-cache',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'none'",
+};
+export default {
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
+    if (path === '/' || path === '/index.html') return new Response(request.method === 'HEAD' ? null : html, { headers });
+    if (path === '/healthz') return new Response('ok', { headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
+    return new Response('Not found', { status: 404 });
+  },
+};

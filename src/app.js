@@ -1,113 +1,511 @@
-import {TAPEOUT,circuitInput,splitCircuitMessage,attachCircuitMessage,readTapeOutCircuit} from './tapeout.js';
-import {BrowserProvider,JsonRpcProvider,Contract,ContractFactory,parseEther,formatEther,isAddress,getAddress,ZeroAddress,keccak256} from 'ethers';
-import artifact from './contract.json';
-import {createWalletSession} from './wallet-session.js';
-import {faucetStatus,faucetWait,mintFaucet} from './faucet-status.js';
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],app=$('#app'),dialog=$('#dialog');
-const CHAIN=1952,RPC='https://testrpc.xlayer.tech/terigon',EXPLORER='https://www.okx.com/web3/explorer/xlayer-test',FAUCET='https://web3.okx.com/xlayer/faucet/xlayerfaucet';
-const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const short=a=>a.slice(0,6)+'…'+a.slice(-4),money=v=>Number(formatEther(v)).toLocaleString(undefined,{maximumFractionDigits:6});
-let faucetTimer=null,emailTimer=null;
-let address=null,injected=null,manager=read('khasi-testnet-contract',null),verified=null,filter='All',query='',page=0,routeID=0,profile=null;
-const rpc=new JsonRpcProvider(RPC,CHAIN,{staticNetwork:true});const discovered=[];
-let walletPickerOpen=false;
-window.addEventListener('eip6963:announceProvider',e=>{const d=e.detail;if(!d?.info?.uuid||typeof d.provider?.request!=='function')return;const index=discovered.findIndex(p=>p.info.uuid===d.info.uuid);if(index<0)discovered.push(d);else discovered[index]=d;if(walletPickerOpen&&dialog.open&&!address)renderWalletPicker()});
-function requestWallets(){window.dispatchEvent(new Event('eip6963:requestProvider'))}
-requestWallets();
-const walletSession=createWalletSession({isAddress,getAddress,onChange:state=>{address=state.address;injected=state.provider;walletLabel();if(state.reason==='connecting'||state.reason==='chain')return;if(address&&walletPickerOpen){walletPickerOpen=false;dialog.close()}if(!location.hash.startsWith('#create'))route()}});
-function syncWallet(){if(walletSession.snapshot().provider)void walletSession.refresh().catch(()=>{});}
-window.addEventListener('focus',syncWallet);window.addEventListener('pageshow',syncWallet);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncWallet()});
-const examples=[{id:'example-welcome',title:'A little welcome, on us.',message:'Create a funded campaign to welcome your community. This card is an illustration.',amount:5,count:20,claimed:0,token:'tKHASI',type:'public',theme:'lime',example:true},{id:'example-gift',title:'Make someone’s day.',message:'A birthday, a thank you, or just because. Reserve a gift for one wallet.',amount:25,count:1,claimed:0,token:'tKHASI',type:'private',theme:'silver',example:true},{id:'example-builders',title:'For the ones who build.',message:'Reward your community with a test token campaign. No real monetary value.',amount:10,count:50,claimed:0,token:'tKHASI',type:'public',theme:'lime',example:true}];
-function toast(s){$('#toast').textContent=s;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),5000)}
-function modal(html){$('#dialog-content').innerHTML=html;if(!dialog.open)dialog.showModal()}
-function errorText(e){const providerError=e?.info?.error||e?.error||e;if(Number(providerError?.code)===4100)return 'Wallet access needs refreshing. Open your connected wallet in Khasi, choose Refresh wallet permissions, and approve access in MetaMask.';if(Number(providerError?.code)===-32002)return 'A wallet request is already open. Open your wallet extension and complete it there.';if(e?.code==='ACTION_REJECTED'||Number(providerError?.code)===4001)return 'You cancelled the wallet request.';const s=e?.revert?.name||e?.reason||e?.info?.error?.message||e?.shortMessage||e?.message||'The request could not be completed.';if(/InsufficientBalance|insufficient funds/i.test(s))return 'Not enough test tokens or test OKB for this transaction.';if(/Unavailable/.test(s))return 'This claim is unavailable, already claimed, expired or on cooldown.';if(/NotAllowed/.test(s))return 'This wallet is not allowed to perform that action.';return s.slice(0,220)}
-function bind(){ $$('[data-view]').forEach(b=>b.onclick=()=>navigate(b.dataset.view));$$('[data-create]').forEach(b=>b.onclick=()=>navigate('create-'+b.dataset.create));$$('[data-open]').forEach(b=>b.onclick=()=>openCampaign(b.dataset.open));$$('[data-copy]').forEach(b=>b.onclick=()=>copy(b.dataset.copy));}
-function navigate(view){location.hash=view==='home'?'':view}
-async function copy(t){try{await navigator.clipboard.writeText(t);toast('Copied to clipboard.')}catch{modal('<h2>Copy this link</h2><input class="share-link" id="copy-manual" readonly aria-label="Copy link">');$('#copy-manual').value=t;$('#copy-manual').select()}}
-function link(id,contract=manager){return location.origin+location.pathname+'#claim='+contract+':'+id}
-function txLink(hash,label='View transaction ↗'){return `<a class="textbtn" target="_blank" rel="noopener" href="${EXPLORER}/tx/${esc(hash)}">${label}</a>`}
-function walletLabel(){$('#wallet').innerHTML=address?esc(short(address))+' <span>↗</span>':'Connect wallet <span>↗</span>'}
-async function chainOK(){
- const provider=injected,account=address;
- if(!provider||!account)throw Error('Connect a browser wallet first.');
- const chainId='0x7a0';
- if(Number(await provider.request({method:'eth_chainId'}))!==CHAIN){
-  try{await provider.request({method:'wallet_switchEthereumChain',params:[{chainId}]})}
-  catch(e){
-   if(Number(e.code)!==4902)throw e;
-   await provider.request({method:'wallet_addEthereumChain',params:[{chainId,chainName:'X Layer Testnet',nativeCurrency:{name:'Test OKB',symbol:'OKB',decimals:18},rpcUrls:[RPC],blockExplorerUrls:[EXPLORER]}]});
-   if(Number(await provider.request({method:'eth_chainId'}))!==CHAIN)await provider.request({method:'wallet_switchEthereumChain',params:[{chainId}]});
-  }
- }
- if(Number(await provider.request({method:'eth_chainId'}))!==CHAIN)throw Error('Switch to X Layer Testnet (1952) before continuing.');
- const accounts=await provider.request({method:'eth_accounts'});
- if(provider!==injected||account!==address||accounts[0]?.toLowerCase()!==account.toLowerCase())throw Error('Your wallet account changed. Reconnect before continuing.');
- return new BrowserProvider(provider,CHAIN,{staticNetwork:true}).getSigner(account);
-}
-function walletOptions(){if(address){walletPickerOpen=false;modal(`<h2>Your wallet</h2><p class="break">${esc(address)}</p><p>Transactions are restricted to X Layer Testnet. The test tokens have no monetary value.</p><button class="btn fullwidth" id="wallet-balance">Refresh balances ↗</button><button class="wallet-option" id="wallet-reauthorize">Refresh wallet permissions ↗</button><button class="wallet-option" id="disconnect">Disconnect</button><div id="balance-output"></div>`);$('#wallet-reauthorize').onclick=async()=>{const b=$('#wallet-reauthorize');b.disabled=true;b.textContent='Approve access in your wallet…';try{await walletSession.reauthorize();if(dialog.open)dialog.close();toast('Wallet permissions refreshed.')}catch(e){toast(errorText(e));if(b.isConnected){b.disabled=false;b.textContent='Refresh wallet permissions ↗'}}};$('#disconnect').onclick=()=>{walletSession.disconnect();dialog.close()};$('#wallet-balance').onclick=async()=>{try{await walletSession.refresh();if($('#balance-output'))$('#balance-output').innerHTML=await balancesHTML()}catch(e){toast(errorText(e))}};return}walletPickerOpen=true;requestWallets();renderWalletPicker()}
-function renderWalletPicker(){
- const opts=[...discovered];
- const add=(name,provider)=>{if(provider&&typeof provider.request==='function'&&!opts.some(o=>o.provider===provider||o.info.name?.toLowerCase()===name.toLowerCase()))opts.push({info:{name},provider})};
- add('OKX Wallet',window.okxwallet?.ethereum||window.okxwallet);
- const legacy=window.ethereum?.providers||[window.ethereum];for(const provider of legacy)add(provider?.isMetaMask?'MetaMask':'Browser wallet',provider);
- modal(`<div class="eyebrow">YOUR NEXT GOOD THING</div><h2>Connect your wallet.</h2><p>Choose a wallet. Khasi requests your address only. If you reconnect in the extension, return here and Khasi will refresh your connection.</p><div id="wallet-choices">${opts.map((o,i)=>`<button class="wallet-option" data-provider="${i}">${esc(o.info.name)} <span>↗</span></button>`).join('')||'<p>No wallet extension detected. Open this site in your wallet’s browser, or install an EVM wallet.</p>'}</div><p id="wallet-connect-status" role="status"></p><p>You will need test OKB for gas. <a class="textbtn" target="_blank" rel="noopener" href="${FAUCET}">Open official faucet ↗</a></p>`);
- $$('[data-provider]').forEach(b=>b.onclick=async()=>{const provider=opts[Number(b.dataset.provider)]?.provider;$$('[data-provider]').forEach(x=>x.disabled=true);$('#wallet-connect-status').textContent='Check your wallet extension to finish connecting…';try{const state=await walletSession.connect(provider);if(state.address){walletPickerOpen=false;if(dialog.open)dialog.close();toast('Wallet connected.')}}catch(e){const message=errorText(e);toast(message);if($('#wallet-connect-status'))$('#wallet-connect-status').textContent=message;}finally{$$('[data-provider]').forEach(x=>x.disabled=false)}});
-}
-async function balancesHTML(){if(!address)return '';const native=await rpc.getBalance(address);let token='—';if(manager){const k=await contract();token=money(await k.balanceOf(address))}return `<div class="balance-grid"><div><small>Gas balance</small><strong>${money(native)} test OKB</strong></div><div><small>Reward balance</small><strong>${token} tKHASI</strong></div></div>`}
-async function contract(candidate=manager){if(!candidate||!isAddress(candidate))throw Error('Set up the testnet contract first.');if(verified!==candidate.toLowerCase()){const code=await rpc.getCode(candidate);if(code==='0x'||keccak256(code)!==keccak256(artifact.runtimeBytecode))throw Error('This address does not contain the expected Khasi testnet contract.');verified=candidate.toLowerCase()}return new Contract(candidate,artifact.abi,rpc)}
-async function writable(target=manager){const signer=await chainOK();return(await contract(target)).connect(signer)}
-async function transaction(button,task){if(!address){walletOptions();return}const previous=button.textContent;button.disabled=true;button.textContent='Confirm in wallet…';try{const tx=await task();button.textContent='Waiting for confirmation…';toast('Transaction submitted. Waiting for confirmation.');modal(`<h2>Transaction submitted.</h2><p>Your testnet transaction is awaiting confirmation. You can check its status on the explorer.</p>${txLink(tx.hash)}`);const receipt=await tx.wait(1);if(receipt.status!==1)throw Error('The transaction reverted.');dialog.close();toast('Confirmed on X Layer Testnet.');return receipt}catch(e){if(dialog.open)dialog.close();toast(errorText(e));return null}finally{if(button.isConnected){button.disabled=false;button.textContent=previous}}}
-function card(c){return `<article class="card"><div class="card-visual ${esc(c.theme)}"><span class="type-tag">${c.type==='private'?'RECIPIENT-ONLY GIFT':'COMMUNITY REWARD'}</span><div class="shape" aria-hidden="true">${c.theme==='silver'?'↗':'✳'}</div><span class="sample-tag">${c.example?'ILLUSTRATION · NOT FUNDED':'ONCHAIN · TESTNET'}</span></div><div class="card-body"><h3>${esc(c.title)}</h3><p>${esc(c.message)}</p><div class="card-bottom"><div><strong>${esc(c.amount)} <span style="font-size:12px">${esc(c.token)}</span></strong><small>${c.example?'Create your own to get started':c.withdrawn?'Remainder withdrawn':Date.now()>=c.expires?'Expired':`${Math.max(0,c.count-c.claimed)} of ${c.count} claims available`}</small></div><button class="arrow" data-open="${esc(c.id)}" aria-label="Open ${esc(c.title)}">↗</button></div></div></article>`}
-function normalize(c,id){const content=splitCircuitMessage(c.message);return {tapeout:content.reference,id:String(id),creator:c.creator,recipient:c.recipient,amount:formatEther(c.amount),rawAmount:c.amount,count:Number(c.count),claimed:Number(c.claimed),expires:Number(c.expires)*1000,withdrawn:c.withdrawn,token:c.nativeToken?'test OKB':'tKHASI',nativeToken:c.nativeToken,theme:['lime','silver','silver'][Number(c.theme)],themeIndex:Number(c.theme),type:c.recipient===ZeroAddress?'public':'private',title:c.title,message:content.message}}
-async function loadCampaigns(){const k=await contract();const total=Number(await k.campaignCount());const start=Math.max(0,total-(page+1)*30),end=Math.max(0,total-page*30);const list=await k.getCampaigns(start,end-start);return{items:list.map((c,i)=>normalize(c,start+i)).reverse(),total}}
-function home(){app.innerHTML=`<section class="hero"><div><div class="eyebrow"><span class="small-dot"></span> SMALL GESTURES. REAL POSSIBILITIES.</div><h1>A little link.<br>A lot to <em>give.</em></h1><p>Crypto gifts and community rewards.<br>Create something good. Share a link.<br>Let someone claim their next good thing.</p><div class="buttons"><button class="btn" data-create="public">Create a reward <span>↗</span></button><button class="btn secondary" data-create="private">Send a gift <span>+</span></button></div><div class="micro"><b>↗ X Layer Testnet</b><span>One link. Anyone, anywhere.</span></div></div><div class="hero-art" aria-label="An illustrative 25 tKHASI gift card"><div class="orbit"></div><div class="orbit two"></div><div class="giftcard"><div class="top">khasi <span>↗</span></div><div class="star">✳</div><div style="font-size:11px;margin-bottom:4px">A LITTLE SOMETHING FOR YOU</div><div class="amount">25.00 <small>tKHASI</small></div><div class="bottom"><span>CREATE. SHARE. CLAIM.</span><span>TEST TOKEN GIFT</span></div></div><div class="floating one"><span>✓</span> Someone’s day, made.</div><div class="floating two"><span>✦</span> Good things travel.</div><div class="art-label">VALUE, WITH A HUMAN TOUCH.</div></div></section><div class="strip"><span class="strip-head">MADE FOR YOUR KIND OF GIVING</span><strong>↗ Crypto gifts</strong><strong>✳ Community rewards</strong><strong>◇ Shared moments</strong><span class="strip-head">ONE SIMPLE LINK.</span></div><section class="section"><div class="section-head"><div><h2>Good things to discover.</h2><p>A few ways to put a little good out there.</p></div><button class="textbtn" data-view="explore">Explore all rewards ↗</button></div><div class="cards">${examples.map(card).join('')}</div></section><section class="section" style="border-top:1px solid var(--border)"><div class="eyebrow">LESS FRICTION. MORE GIVING.</div><h2 style="font-size:32px;font-weight:500;letter-spacing:-1px">From you to them. In three steps.</h2><div class="step-grid"><div><div class="step-num">01 / CREATE</div><h3>Make it yours.</h3><p>Choose a private gift or a community reward. Add your amount, a message and a little personality.</p></div><div><div class="step-num">02 / SHARE</div><h3>Let good things travel.</h3><p>Send your claim link in a chat, an email or to your community. Keep private gifts tied to a recipient.</p></div><div><div class="step-num">03 / CLAIM</div><h3>Make someone’s day.</h3><p>Your recipient opens the link and claims. Follow each onchain claim from your activity dashboard.</p></div></div></section><section class="bottom-cta"><div><h2>Your next good thing starts here.</h2><p>A thank you. A welcome. A reason to smile.</p></div><button class="btn" data-create="public">Create your first reward ↗</button></section>`;bind()}
-function openCampaign(id){if(id.startsWith('example-')){const c=examples.find(c=>c.id===id);modal(`<h2>${esc(c.title)}</h2><p>This is an illustration, not a funded campaign. Create a reward to fund a real testnet claim with tKHASI or test OKB.</p><button class="btn fullwidth" id="example-create">Create ${c.type==='private'?'a gift':'a reward'} ↗</button>`);$('#example-create').onclick=()=>{dialog.close();navigate('create-'+c.type)};return}navigate('claim='+manager+':'+id)}
-async function explore(version){app.innerHTML=`<section class="page"><div class="eyebrow">A LITTLE DISCOVERY</div><h1>Find your next good thing.</h1><p class="page-intro">Funded testnet rewards, read directly from X Layer. Recipient-only gifts appear only through their claim links.</p><div class="filters">${['All','tKHASI','test OKB'].map(x=>`<button class="filter ${filter===x?'active':''}" data-filter="${x}">${x}</button>`).join('')}<input class="search" aria-label="Search rewards" placeholder="Search rewards…" value="${esc(query)}"></div><div id="results" class="cards"><p class="page-intro">Loading onchain campaigns…</p></div><div id="pagination"></div></section>`;$$('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;route()});let items=[];const render=()=>{const chosen=items.filter(c=>c.type==='public'&&(filter==='All'||c.token===filter)&&(c.title+' '+c.message).toLowerCase().includes(query.toLowerCase()));$('#results').innerHTML=chosen.length?chosen.map(card).join(''):'<div class="empty" style="grid-column:1/-1"><h3>No matching rewards yet.</h3><p>Create a testnet campaign and share the first good thing.</p><button class="btn" data-create="public">Create a reward ↗</button></div>';bind()};$('.search').oninput=e=>{query=e.target.value;render()};if(!manager){$('#results').innerHTML=setupPrompt();bind();return}try{const r=await loadCampaigns();if(version!==routeID)return;items=r.items;render();$('#pagination').innerHTML=`<div class="buttons" style="margin-top:25px"><button class="btn secondary" id="newer" ${page===0?'disabled':''}>← Newer</button><span style="color:#888;font-size:12px">Page ${page+1} · ${r.total} campaigns</span><button class="btn secondary" id="older" ${(page+1)*30>=r.total?'disabled':''}>Older →</button></div>`;$('#newer').onclick=()=>{page--;route()};$('#older').onclick=()=>{page++;route()}}catch(e){if(version===routeID)$('#results').innerHTML=`<div class="info-box">${esc(errorText(e))}<br><button class="textbtn" data-view="setup">Check testnet setup ↗</button></div>`;bind()}}
-function setupPrompt(){return '<div class="empty" style="grid-column:1/-1"><h3>Connect Khasi to its testnet contract.</h3><p>Deploy the tested contract once using your wallet, or enter an existing Khasi testnet address.</p><button class="btn" data-view="setup">Set up testnet ↗</button></div>'}
-async function setup(version){app.innerHTML=`<section class="page"><div class="eyebrow">TEST TOKENS. REAL TRANSACTIONS.</div><h1>Your testnet starting point.</h1><p class="page-intro">Use X Layer Testnet (1952). Every action is verifiable on the explorer. Test tokens have no monetary value.</p><div class="create-layout"><div class="form-panel"><h2>1. Get test OKB for gas</h2><p class="page-intro">The official faucet supplies the gas token you need for deployment and transactions.</p><a class="btn secondary fullwidth" href="${FAUCET}" target="_blank" rel="noopener">Open official X Layer faucet ↗</a><button class="wallet-option" id="switch-network">Add / switch to X Layer Testnet ↗</button><h2 style="margin-top:35px">2. Connect the Khasi contract</h2><p class="page-intro">${manager?'A contract is configured. Its bytecode is checked against this build before use.':'First launch: deploy once from a funded testnet wallet. No owner privileges or admin withdrawals are built in.'}</p><form id="attach-form"><label class="field">Existing Khasi testnet contract<input id="contract-address" placeholder="0x…" value="${esc(manager||'')}" required pattern="0x[a-fA-F0-9]{40}"></label><button class="btn secondary fullwidth" style="margin-top:15px" type="submit">Verify and use contract ↗</button></form><button class="wallet-option" id="deploy-contract">Deploy new testnet contract <span>↗</span></button><div id="setup-status"></div></div><aside><div class="form-panel"><h2>3. Get your Khasi test tokens</h2><p class="page-intro">Claim 1,000 tKHASI per wallet per hour. These tokens can fund gifts and reward campaigns. You only pay testnet gas.</p><button class="btn fullwidth" id="mint" ${!manager?'disabled':''}>Get 1,000 tKHASI ↗</button><p id="faucet-status" class="service-note" aria-live="polite"></p><button class="wallet-option" id="watch-token" ${!manager?'disabled':''}>Add tKHASI to wallet ↗</button><div id="setup-balances"></div></div><div class="info-box">Recipient-only gifts restrict who can claim. Wallet addresses, messages and amounts remain public onchain. Do not include private information.</div><div class="info-box"><a class="textbtn" href="#tapeout">Verify a TapeOut circuit on X Layer mainnet ↗</a></div></aside></div></section>`;$('#switch-network').onclick=async()=>{if(!address)return walletOptions();try{await chainOK();toast('Connected to X Layer Testnet.')}catch(e){toast(errorText(e))}};$('#attach-form').onsubmit=async e=>{e.preventDefault();const candidate=$('#contract-address').value.trim();const b=e.submitter;b.disabled=true;try{await contract(candidate);manager=getAddress(candidate);localStorage.setItem('khasi-testnet-contract',JSON.stringify(manager));toast('Khasi contract verified.');route()}catch(e){toast(errorText(e))}finally{b.disabled=false}};$('#deploy-contract').onclick=async()=>{const b=$('#deploy-contract');if(!address)return walletOptions();b.disabled=true;b.textContent='Checking wallet network…';try{const signer=await chainOK();b.textContent='Checking test OKB gas…';if(await rpc.getBalance(address)===0n)throw Error('Get test OKB from the official faucet before deploying.');b.textContent='Confirm deployment in wallet…';const k=await new ContractFactory(artifact.abi,artifact.bytecode,signer).deploy();const tx=k.deploymentTransaction();modal(`<h2>Deploying Khasi on testnet.</h2><p>Waiting for the deployment receipt. Keep this page open.</p>${txLink(tx.hash)}`);await k.waitForDeployment();const a=await k.getAddress();await contract(a);manager=a;localStorage.setItem('khasi-testnet-contract',JSON.stringify(a));dialog.close();toast('Testnet contract deployed and verified.');route()}catch(e){if(dialog.open)dialog.close();toast(errorText(e))}finally{if(b.isConnected){b.disabled=false;b.textContent='Deploy new testnet contract ↗'}}};$('#mint').onclick=async()=>{const r=await transaction($('#mint'),async()=>{const k=await writable(),account=await k.runner.getAddress();return mintFaucet(rpc,k,account)});if(r)route()};$('#watch-token').onclick=async()=>{if(!address)return walletOptions();try{await chainOK();await injected.request({method:'wallet_watchAsset',params:{type:'ERC20',options:{address:manager,symbol:'tKHASI',decimals:18}}})}catch(e){toast(errorText(e))}};if(manager){try{await contract();if(version!==routeID)return;$('#setup-status').innerHTML=`<div class="info-box">✓ Contract bytecode verified<br><a class="textbtn break" href="${EXPLORER}/address/${manager}" target="_blank" rel="noopener">${esc(manager)} ↗</a><br><button class="textbtn" data-copy="${location.origin+location.pathname+'#setup='+manager}">Copy testnet setup link ↗</button></div>`;bind();if(address){const h=await balancesHTML();if(version===routeID)$('#setup-balances').innerHTML=h;const status=await faucetStatus(rpc,await contract(),address);if(version!==routeID)return;if(status.remaining>0){$('#mint').disabled=true;$('#mint').textContent='Available in '+faucetWait(status.remaining);$('#faucet-status').textContent='Your previous 1,000 tKHASI mint succeeded. The faucet allows one claim per hour. Available again at '+new Date(status.availableAt*1000).toLocaleTimeString()+'.';faucetTimer=setTimeout(()=>{if(version===routeID)route()},Math.min((status.remaining+1)*1000,60000))}else $('#faucet-status').textContent='Ready to claim 1,000 test tokens.'} }catch(e){if(version===routeID)$('#setup-status').innerHTML=`<p class="info-box">${esc(errorText(e))}</p>`}}}
-let formDraft={};
-function create(privateGift=false){app.innerHTML=`<section class="page"><button class="textbtn" data-view="home">← Back to overview</button><h1>Create a little good.</h1><p class="page-intro">Fund a real testnet campaign. Share a link anyone can verify.</p>${!manager?setupPrompt():''}<div class="create-layout"><form class="form-panel" id="campaign-form"><h2>What are you sharing?</h2><div class="fields"><label class="field full">Campaign type<select name="type"><option value="public">Community reward — one claim per wallet</option><option value="private" ${privateGift?'selected':''}>Recipient-only gift — one designated wallet</option></select><small id="public-note">One claim per wallet is not one claim per person: someone with many wallets can claim many times. Use a recipient-only gift when each reward must reach a specific person.</small></label><label class="field full">Give it a name<input name="title" maxlength="65" placeholder="A little something for our community" required></label><label class="field full">Add a message<textarea name="message" maxlength="300" placeholder="Tell them what makes this special. Public onchain." required></textarea></label><label class="field">Amount per claim<input name="amount" type="number" min="0.000001" max="1000000" step="0.000001" value="5" required></label><label class="field">Test token<select name="token"><option value="tKHASI">tKHASI</option><option value="test OKB">test OKB</option></select></label><label class="field">Number of claims<input name="count" type="number" min="1" max="10000" value="${privateGift?1:20}" required></label><label class="field">Expires in<select name="days"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label><label class="field full" id="recipient-field">Recipient wallet address<input name="recipient" placeholder="0x…" pattern="0x[a-fA-F0-9]{40}"><small>Only this wallet can claim. The wallet address and message remain public onchain.</small></label><label class="field full"><span><input name="attachTapeout" type="checkbox" style="width:auto;margin-right:8px"> Attach my TapeOut circuit</span><small>Optional. Khasi checks that this wallet holds the circuit on X Layer mainnet. No mainnet transaction.</small></label><label class="field" id="tapeout-processor-field">TapeOut processor number<input name="tapeoutProcessor" inputmode="numeric" value="0" pattern="0|[1-9][0-9]{0,8}"></label><label class="field" id="tapeout-circuit-field">Circuit ID<input name="tapeoutCircuit" inputmode="numeric" placeholder="1" pattern="[1-9][0-9]{0,19}"></label><label class="field full">Card colour<select name="theme"><option value="lime">X Lime</option><option value="silver">Graphite</option></select></label></div><div class="summary"><span>Total testnet funding<br><small style="color:#888">Plus test OKB for gas</small></span><strong id="total"></strong></div><button class="btn fullwidth" type="submit" ${!manager?'disabled':''}>Fund campaign on testnet ↗</button><p style="color:#888;font-size:11px;line-height:1.8;margin-top:15px">Funding locks test tokens until they are claimed or the campaign expires. Only the creator can withdraw an expired campaign’s remaining balance. One wallet does not necessarily mean one person.</p></form><aside class="preview-box"><div class="preview-label">LIVE PREVIEW / WHAT THEY’LL OPEN</div><div id="live-preview"></div><div class="info-box">Use tKHASI from the Khasi faucet for rewards. Use test OKB from the official faucet for gas. You never need real funds.</div></aside></div></section>`;bind();const form=$('#campaign-form');if(formDraft.title)for(const [key,value]of Object.entries(formDraft))if(form.elements[key]){if(form.elements[key].type==='checkbox')form.elements[key].checked=!!value;else form.elements[key].value=value};function update(){const d=Object.fromEntries(new FormData(form)),priv=d.type==='private';form.elements.count.readOnly=priv;if(priv)form.elements.count.value=1;form.elements.recipient.required=priv;$('#recipient-field').style.display=priv?'flex':'none';$('#public-note').hidden=priv;formDraft={...d,count:form.elements.count.value};for(const name of ['tapeoutProcessor','tapeoutCircuit']){form.elements[name].required=!!d.attachTapeout;form.elements[name].disabled=!d.attachTapeout;}$('#tapeout-processor-field').hidden=!d.attachTapeout;$('#tapeout-circuit-field').hidden=!d.attachTapeout;const total=(Number(d.amount)||0)*Number(form.elements.count.value);$('#total').textContent=total.toLocaleString(undefined,{maximumFractionDigits:6})+' '+d.token;$('#live-preview').innerHTML=card({id:'preview',...d,title:d.title||'Your next good thing.',message:d.message||'A thoughtful message goes a long way.',count:Number(form.elements.count.value),claimed:0,amount:Number(d.amount)||0,example:true});$('#live-preview .arrow').disabled=true}form.oninput=update;form.onchange=update;update();form.onsubmit=async e=>{e.preventDefault();if(!address)return walletOptions();const d=Object.fromEntries(new FormData(form)),recipient=d.type==='private'?d.recipient.trim():ZeroAddress;if(!isAddress(recipient)||recipient===ZeroAddress&&d.type==='private')return toast('Enter a valid nonzero recipient wallet address.');const b=e.submitter;let id;const creator=address;const receipt=await transaction(b,async()=>{let reference=null;if(d.attachTapeout){reference=circuitInput(d.tapeoutProcessor,d.tapeoutCircuit);const proof=await lookupCircuit(reference,creator);if(!proof.creatorMatches)throw Error('This wallet does not currently own that TapeOut circuit. Choose your circuit or turn off the attachment.');}const campaignMessage=attachCircuitMessage(d.message,reference);const k=await writable();if(await k.runner.getAddress()!==creator)throw Error('Your wallet account changed. Review the campaign and try again.');const amount=parseEther(d.amount),count=BigInt(d.count),total=amount*count;if(d.token==='tKHASI'&&await k.balanceOf(address)<total)throw Error('Not enough tKHASI. Get 1,000 tokens from Testnet setup.');const expires=Math.floor(Date.now()/1000)+Number(d.days)*86400;return k.createCampaign(recipient,amount,count,expires,d.token==='test OKB',d.theme==='lime'?0:1,d.title,campaignMessage,{value:d.token==='test OKB'?total:0n})});if(!receipt)return;const k=await contract();for(const log of receipt.logs){try{const event=k.interface.parseLog(log);if(event?.name==='CampaignCreated')id=event.args.id.toString()}catch{}}if(id===undefined){toast('Funding confirmed. Open My activity to find your campaign.');navigate('dashboard');return}formDraft={};share(id,receipt.hash)}}
-function share(id,hash){modal(`<div class="eyebrow">CONFIRMED ONCHAIN</div><h2>Your good thing is ready.</h2><p>This link reads the campaign’s funding and eligibility directly from X Layer Testnet.</p><input class="share-link" id="share-link" readonly aria-label="Campaign share link"><button class="btn fullwidth" id="copy-share">Copy claim link ↗</button><button class="btn secondary fullwidth" id="open-share">Open claim page</button>${hash?txLink(hash):''}`);$('#share-link').value=link(id);$('#copy-share').onclick=()=>copy(link(id));$('#open-share').onclick=()=>{dialog.close();openCampaign(id)}}
-async function claimPage(value,version){const parts=value.split(':');if(parts.length!==2||!isAddress(parts[0])||!/^\d{1,12}$/.test(parts[1]))throw Error('This claim link is invalid.');const target=getAddress(parts[0]),id=parts[1];app.innerHTML='<section class="page"><p class="page-intro">Verifying the contract and loading the funded campaign from X Layer…</p></section>';const k=await contract(target),c=normalize(await k.getCampaign(id),id);if(version!==routeID)return;let done=false;if(address)done=await k.hasClaimed(id,address);if(version!==routeID)return;const expired=Date.now()>=c.expires,full=c.claimed>=c.count,wrongRecipient=c.type==='private'&&address&&address.toLowerCase()!==c.recipient.toLowerCase();app.innerHTML=`<section class="page"><div class="claim-wrap"><button class="textbtn" data-view="explore">← Explore rewards</button><article class="card"><div class="card-visual ${c.theme}"><span class="type-tag">${c.type==='private'?'A GIFT FOR ONE WALLET':'A GOOD THING TO CLAIM'}</span><div class="shape" aria-hidden="true">✳</div><span class="sample-tag">X LAYER TESTNET · FUNDED</span></div><div class="card-body"><h2>${esc(c.title)}</h2><p>${esc(c.message)}</p><div class="reward">${esc(c.amount)} <span>${c.token}</span></div><div class="claim-facts"><span>${c.count-c.claimed} / ${c.count} claims left</span><span>Expires ${new Date(c.expires).toLocaleDateString()}</span></div>${done?'<div class="claimed-banner">✓ This wallet claimed its reward onchain.</div>':`<button class="btn fullwidth" id="claim-button" ${expired||full||c.withdrawn||wrongRecipient?'disabled':''}>${c.withdrawn?'Campaign closed':expired?'Campaign expired':full?'All rewards claimed':wrongRecipient?'Reserved for another wallet':address?'Claim test tokens ↗':'Connect wallet to claim ↗'}</button>`}<p style="font-size:11px;margin-bottom:0">Test tokens have no monetary value. Each claim requires test OKB for gas.</p>${c.type==='private'?`<p style="font-size:11px">Recipient: <span class="break">${esc(c.recipient)}</span></p>`:''}<p style="font-size:11px">Created by ${esc(short(c.creator))}</p><div id="claim-tapeout" aria-live="polite"></div><a class="textbtn" target="_blank" rel="noopener" href="${EXPLORER}/address/${target}">Verify contract on explorer ↗</a></div></article><div class="info-box">Contract bytecode verified against this Khasi build. This link refers to campaign #${id}. Khasi never asks for your seed phrase.</div></div></section>`;bind();if(c.tapeout)void showCampaignCircuit(c,version);else $('#claim-tapeout').innerHTML='<p class="service-note">No TapeOut circuit attached to this campaign.</p>';if($('#claim-button'))$('#claim-button').onclick=async()=>{const b=$('#claim-button');try{const receipt=await transaction(b,async()=>{const w=await writable(target);return w.claim(id)});if(receipt){modal(`<h2>Your reward arrived.</h2><p>${esc(c.amount)} ${c.token} was transferred on X Layer Testnet.</p>${txLink(receipt.hash)}<button class="btn fullwidth" id="claim-done">View updated claim ↗</button>`);$('#claim-done').onclick=()=>{dialog.close();route()}}}catch(e){toast(errorText(e))}}}
-async function dashboard(version){app.innerHTML=`<section class="page"><div class="section-head"><div><div class="eyebrow">YOUR CORNER OF KHASI</div><h1>A little good, tracked.</h1></div><button class="btn" data-create="public">Create reward +</button></div><p class="page-intro">Campaigns and claims come from the blockchain. View the latest 30 campaigns in the configured contract.</p><div id="activity"></div></section>`;bind();if(!address){$('#activity').innerHTML='<div class="empty"><h3>Your wallet is your starting point.</h3><p>Connect to see the campaigns you created and rewards you claimed.</p><button class="btn" id="activity-connect">Connect wallet ↗</button></div>';$('#activity-connect').onclick=walletOptions;return}if(!manager){$('#activity').innerHTML=setupPrompt();bind();return}$('#activity').innerHTML='<p class="page-intro">Reading your activity…</p>';page=0;const {items}=await loadCampaigns(),k=await contract();const mine=items.filter(c=>c.creator.toLowerCase()===address.toLowerCase()),received=[];for(const c of items)if(await k.hasClaimed(c.id,address))received.push(c);const balances=await balancesHTML();if(version!==routeID)return;$('#activity').innerHTML=`${balances}<div class="stats"><div class="stat"><span>My recent campaigns</span><strong>${mine.length}</strong></div><div class="stat"><span>Claims on my campaigns</span><strong>${mine.reduce((s,c)=>s+c.claimed,0)}</strong></div><div class="stat"><span>Recent rewards claimed</span><strong>${received.length}</strong></div></div><h2 style="font-size:23px;margin-bottom:22px">Created by you</h2>${mine.length?mine.map(c=>`<div class="dashboard-row"><div><strong>${esc(c.title)}</strong><small>${c.type==='private'?'Recipient-only gift':'Community reward'} · ${c.claimed}/${c.count} claims${Date.now()>=c.expires?' · Expired':''}${c.withdrawn?' · Remainder withdrawn':''}</small></div><span class="row-amount">${esc(c.amount)} ${c.token}</span><div class="buttons"><button class="btn secondary" data-share="${c.id}">Share ↗</button><button class="btn secondary" data-open="${c.id}">View</button>${Date.now()>=c.expires&&!c.withdrawn&&c.claimed<c.count?`<button class="btn secondary" data-withdraw="${c.id}">Withdraw remainder</button>`:''}</div></div>`).join(''):'<div class="empty">No campaigns created by this wallet in the latest 30.</div>'}<h2 style="font-size:23px;margin:35px 0 22px">Claimed by you</h2>${received.length?received.map(c=>`<div class="dashboard-row"><strong>${esc(c.title)}</strong><span class="row-amount">+${esc(c.amount)} ${c.token}</span><button class="btn secondary" data-open="${c.id}">View ↗</button></div>`).join(''):'<p class="page-intro">No claims from this wallet in the latest 30 campaigns.</p>'}`;bind();$$('[data-share]').forEach(b=>b.onclick=()=>share(b.dataset.share));$$('[data-withdraw]').forEach(b=>b.onclick=async()=>{const r=await transaction(b,async()=>{const w=await writable();return w.withdrawRemainder(b.dataset.withdraw)});if(r)route()})}
-async function profilePage(version){
- if(KHASI_DEWEB){app.innerHTML=`<section class="page"><div class="eyebrow">KHASI ON DEWEB</div><h1>Your wallet. Your rewards.</h1><p class="page-intro">Create, share and claim testnet rewards directly with your wallet.</p><div class="form-panel"><h2>Optional registration</h2><p class="page-intro">Email registration with a verification code uses Khasi’s hosted service. Your hosted session does not carry over to this DeWEB site.</p><a class="btn secondary" href="https://khasi.hoymick240.workers.dev/#profile" target="_blank" rel="noopener noreferrer">Open account settings ↗</a></div><div class="buttons" style="margin-top:25px"><button class="btn" data-view="setup">Testnet setup ↗</button><button class="btn secondary" data-view="explore">Explore rewards ↗</button></div></section>`;bind();return}
- app.innerHTML=`<section class="page"><div class="eyebrow">YOUR KHASI IDENTITY</div><h1>A familiar face. Onchain.</h1><p class="page-intro">Register with your email and enter the verification code we send you. Your wallet signs testnet transactions.</p><div id="profile-content"><p class="page-intro">Loading registration options…</p></div></section>`;
- let status;try{const r=await fetch('/api/auth/status');status=await r.json();if(!r.ok)throw Error(status.error)}catch{status={providers:{email:false},profile:null,storage:false,emailVerification:null}}if(version!==routeID)return;
- profile=status.profile;const p=profile,pending=status.emailVerification;
- $('#profile-content').innerHTML=`<div class="create-layout"><div class="form-panel"><h2>${p?'Your registered account':'Register with email'}</h2>${p?`<div class="account-row"><span>Email</span><strong>${p.email?esc(p.email)+' · Verified ✓':'Not registered'}</strong></div><div class="account-row"><span>Wallet</span><strong>${p.wallet?esc(short(p.wallet)):'Not linked'}</strong></div>`:'<p class="page-intro">We verify your email before creating your account. No password is required.</p>'}${!p?.email?`<form id="email-registration-form" style="margin-top:20px"><label class="field">Email address<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254" value="${esc(pending?.email||'')}" ${pending?'readonly':''}></label>${!pending?`<button class="btn fullwidth" style="margin-top:15px" ${!status.providers.email?'disabled':''}>Send verification code ↗</button>`:''}</form>${pending?`<form id="email-code-form" style="margin-top:20px"><label class="field">Verification code<input class="verification-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" required aria-describedby="email-code-help"></label><p class="service-note" id="email-code-help">Enter the 6-digit code from your email in this browser. Codes expire after 10 minutes. After 5 incorrect attempts, request a new one.</p><button class="btn fullwidth" type="submit">Verify email & register ↗</button></form><button class="wallet-option" id="resend-code" ${!status.providers.email?'disabled':''}>Resend verification code ↗</button><button class="textbtn" id="change-email">Use another email</button>`:''}${!status.providers.email?'<p class="service-note">Email registration is temporarily unavailable. You can still create and claim rewards with your wallet.</p>':''}<p class="service-note" id="email-registration-status" role="status" aria-live="polite"></p>`:'<p class="service-note">Your email is verified. Your account is registered.</p>'}${p?'<button class="wallet-option" id="link-wallet">Verify and link wallet ↗</button><button class="textbtn" id="logout">Sign out</button>':''}</div><aside><div class="form-panel"><h2>Your wallet, your choice.</h2><p class="page-intro">Registration never creates a custodial wallet. You approve transactions using your own wallet.</p><p class="break" style="font-size:13px;color:#aaa">${address?esc(address):'No wallet connected.'}</p><button class="btn secondary fullwidth" id="profile-wallet" style="margin-top:20px">${address?'Manage wallet':'Connect wallet'} ↗</button></div><div class="info-box">Public rewards allow one claim per wallet.</div></aside></div>`;
- $('#profile-wallet').onclick=walletOptions;
- const post=async(path,data)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),out=await r.json();if(!r.ok)throw Error(out.error||'Registration could not be completed.');return out;};
- const message=text=>{if($('#email-registration-status'))$('#email-registration-status').textContent=text;};
- const send=async(button)=>{button.disabled=true;message('Sending your verification code…');try{await post('/api/auth/email/register',{email:$('#email-registration-form').elements.email.value});toast('Verification code sent. Check your inbox.');route();}catch(e){message(errorText(e));if(button.isConnected)button.disabled=false;}};
- if($('#email-registration-form'))$('#email-registration-form').onsubmit=e=>{e.preventDefault();if(!pending)void send(e.submitter);};
- if($('#email-code-form'))$('#email-code-form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;message('Verifying your email…');try{await post('/api/auth/email/verify',{code:new FormData(e.target).get('code')});toast('Email verified. Your Khasi account is registered.');route();}catch(e){message(errorText(e));if(button.isConnected)button.disabled=false;}};
- if($('#resend-code')){const b=$('#resend-code'),ready=Date.now()+Number(pending.resendAfter||0)*1000;const tick=()=>{if(!b.isConnected)return;const left=Math.max(0,Math.ceil((ready-Date.now())/1000));b.disabled=!status.providers.email||left>0;b.textContent=left?`Resend code in ${left}s`:'Resend verification code ↗';if(left)emailTimer=setTimeout(tick,1000);};tick();b.onclick=()=>send(b);}
- if($('#change-email'))$('#change-email').onclick=async()=>{try{await post('/api/auth/email/cancel',{});route();}catch(e){message(errorText(e));}};
- if($('#logout'))$('#logout').onclick=async()=>{await post('/api/auth/logout',{});route();};
- if($('#link-wallet'))$('#link-wallet').onclick=async()=>{if(!address)return walletOptions();const b=$('#link-wallet');b.disabled=true;try{const signer=await chainOK(),r=await fetch('/api/auth/wallet/challenge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({address})}),data=await r.json();if(!r.ok)throw Error(data.error);const signature=await signer.signMessage(data.message);const result=await fetch('/api/auth/wallet/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nonce:data.nonce,signature})});const out=await result.json();if(!result.ok)throw Error(out.error);toast('Wallet ownership verified and linked.');route();}catch(e){toast(errorText(e));}finally{if(b.isConnected)b.disabled=false;}};
-}
-async function route(){clearTimeout(faucetTimer);clearTimeout(emailTimer);const version=++routeID,hash=location.hash.slice(1)||'home';walletLabel();$$('nav .nav').forEach(b=>b.classList.toggle('active',b.dataset.view===hash));try{if(hash.startsWith('setup=')){const a=hash.slice(6);await contract(a);if(version!==routeID)return;manager=getAddress(a);localStorage.setItem('khasi-testnet-contract',JSON.stringify(manager));await setup(version)}else if(hash.startsWith('claim='))await claimPage(hash.slice(6),version);else if(hash==='create-public'||hash==='create-private')create(hash==='create-private');else if(hash==='explore')await explore(version);else if(hash==='dashboard')await dashboard(version);else if(hash==='profile')await profilePage(version);else if(hash==='tapeout')tapeOutPage();else if(hash.startsWith('tapeout=')){const ids=hash.slice(8).split(':');tapeOutPage(circuitInput(ids[0],ids[1]));}else if(hash==='setup')await setup(version);else home();if(version===routeID){bind();window.scrollTo(0,0)}}catch(e){if(version!==routeID)return;app.innerHTML=`<section class="page"><h1>Let’s check that connection.</h1><p class="page-intro">${esc(errorText(e))}</p><div class="buttons"><button class="btn" id="retry-route">Try again ↻</button><button class="btn secondary" data-view="setup">Testnet setup ↗</button></div></section>`;$('#retry-route').onclick=route;bind()}}
-$('.close').onclick=()=>{walletPickerOpen=false;dialog.close()};dialog.addEventListener('close',()=>{walletPickerOpen=false});dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});$('#wallet').onclick=walletOptions;$('#about-demo').onclick=()=>modal(`<h2>Test tokens. Real onchain records.</h2><p>Khasi now supports funded campaigns using tKHASI or test OKB on X Layer Testnet, chain ID 1952. Connect a wallet and configure the testnet contract to get started.</p><p>Test tokens have no real monetary value. Mainnet transactions are blocked. TapeOut creator checks read circuit ownership on X Layer mainnet. Reward transactions stay on testnet.</p><button class="btn" id="about-setup">Open testnet setup ↗</button>`);$('#about-demo').addEventListener('click',()=>{$('#about-setup').onclick=()=>{dialog.close();navigate('setup')}});$('#how').onclick=()=>modal('<h2>From you to them.</h2><p><strong>01 — Set up.</strong> Connect a wallet, get test OKB for gas, and connect the Khasi contract.</p><p><strong>02 — Fund.</strong> Get free tKHASI, create a campaign and confirm its funding transaction.</p><p><strong>03 — Share and claim.</strong> Recipients open your link and claim onchain. After expiry, creators can withdraw unclaimed tokens.</p>');window.addEventListener('hashchange',route);bind();
-(async()=>{if(KHASI_DEWEB){if(!manager&&isAddress(KHASI_DEWEB_CONTRACT||''))manager=getAddress(KHASI_DEWEB_CONTRACT);route();return}try{const r=await fetch('/api/config');if(r.ok){const cfg=await r.json();if(!manager&&isAddress(cfg.contract||'')){manager=getAddress(cfg.contract)}}}catch{}route()})();
+import {
+  createKhasi, BOARDS, boardEndpoint, CHAIN_ID, CHAIN_HEX, EXPLORER, VIP_MIN_CIRCUITS, BODY_MAX_BYTES,
+  isAddress, checksum, parseTapeName, HubChangedError, endpointId, parseEndpointId, TAPESEND_SOURCE,
+} from './social.js';
+import { createWalletSession } from './wallet-session.js';
 
-async function lookupCircuit(reference,creator=''){
- if(KHASI_DEWEB)return readTapeOutCircuit({...reference,creator});
- const q=new URLSearchParams({...reference,...(creator?{creator}:{})});
- const response=await fetch('/api/tapeout?'+q,{signal:AbortSignal.timeout(45000)}),result=await response.json();
- if(!response.ok)throw Error(result.error||'The circuit check is unavailable.');
- return result;
+// Extra X Layer hub implementations the operator allows after an explicit user warning (see README, "Hub status").
+const ACCEPT_HUBS = typeof KHASI_ACCEPT_HUBS !== 'undefined' ? KHASI_ACCEPT_HUBS : [];
+const khasi = createKhasi({ acceptHubs: ACCEPT_HUBS });
+
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const app = $('#app'), dialog = $('#dialog');
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const short = (a) => (a ? a.slice(0, 6) + '…' + a.slice(-4) : '');
+const lower = (s) => String(s || '').toLowerCase();
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+};
+
+let address = null, injected = null, routeID = 0;
+let member = null, memberState = 'idle', memberError = '', circuits = [], circuitsState = 'idle';
+let activeCircuit = store.get('khasi-active-circuit', '');
+let muted = store.get('khasi-muted', []);
+let hubAcknowledged = false;
+const sending = new Set(); // containers with a transaction whose outcome is not yet known (TAP-10 §20 step 8)
+
+// ---------- wallet discovery and session (same flow as the original Khasi) ----------
+const discovered = [];
+let walletPickerOpen = false;
+window.addEventListener('eip6963:announceProvider', (e) => {
+  const d = e.detail;
+  if (!d?.info?.uuid || typeof d.provider?.request !== 'function') return;
+  const i = discovered.findIndex((p) => p.info.uuid === d.info.uuid);
+  if (i < 0) discovered.push(d); else discovered[i] = d;
+  if (walletPickerOpen && dialog.open && !address) renderWalletPicker();
+});
+const requestWallets = () => window.dispatchEvent(new Event('eip6963:requestProvider'));
+requestWallets();
+
+const walletSession = createWalletSession({
+  isAddress, getAddress: checksum,
+  onChange: (state) => {
+    const changed = lower(state.address) !== lower(address);
+    address = state.address; injected = state.provider;
+    walletLabel();
+    if (state.reason === 'connecting' || state.reason === 'chain') return;
+    if (address && walletPickerOpen) { walletPickerOpen = false; dialog.close(); }
+    if (changed) void loadMembership();
+    route();
+  },
+});
+const syncWallet = () => { if (walletSession.snapshot().provider) void walletSession.refresh().catch(() => {}); };
+window.addEventListener('focus', syncWallet);
+window.addEventListener('pageshow', syncWallet);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncWallet(); });
+
+// ---------- small UI helpers ----------
+function toast(s) { $('#toast').textContent = s; $('#toast').classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('#toast').classList.remove('show'), 5000); }
+function modal(html) { $('#dialog-content').innerHTML = html; if (!dialog.open) dialog.showModal(); }
+function navigate(view) { location.hash = view === 'home' ? '' : view; }
+function bind() {
+  $$('[data-view]').forEach((b) => { b.onclick = () => navigate(b.dataset.view); });
+  $$('[data-tape]').forEach((b) => { b.onclick = () => navigate('tape=' + b.dataset.tape); });
+  $$('[data-copy]').forEach((b) => { b.onclick = () => copy(b.dataset.copy); });
+  $$('[data-connect]').forEach((b) => { b.onclick = walletOptions; });
+  $$('[data-message]').forEach((b) => { b.onclick = () => navigate('inbox=' + b.dataset.message); });
+  $$('[data-mute]').forEach((b) => { b.onclick = () => mute(b.dataset.mute); });
 }
-function circuitResult(p){return `<div class="tapeout-result"><h3>${p.creatorMatches===true?'Creator holds this circuit':p.creatorMatches===false?'Circuit owner does not match creator':'Circuit found on X Layer'}</h3><p>${p.creatorMatches===true?'The campaign creator and the circuit owner match at the block shown below.':p.creatorMatches===false?'The current owner differs from the supplied creator. Ownership may have changed; this is not a verified creator match.':'This circuit exists in a processor registered by the X Layer TapeOut factory.'}</p><dl><dt>Processor number / circuit ID</dt><dd>${esc(p.processorNumber)} / #${esc(p.circuitId)}</dd><dt>Processor contract</dt><dd><a class="textbtn break" target="_blank" rel="noopener" href="${TAPEOUT.explorer}/address/${p.processorContract}">${esc(p.processorContract)} ↗</a></dd><dt>Current circuit owner</dt><dd class="break">${esc(p.owner)}</dd>${p.creator?`<dt>Compared creator</dt><dd class="break">${esc(p.creator)}</dd>`:''}<dt>Read at X Layer mainnet block</dt><dd>${esc(p.blockNumber)} · chain 196</dd></dl><p class="service-note">Ownership only. This is not a safety rating, identity check or TapeOut endorsement. It does not determine reward eligibility. Ownership can change after this read; check again before relying on it.</p></div>`}
-async function showCampaignCircuit(c,version){
- const output=$('#claim-tapeout');output.innerHTML='<div class="info-box">Checking the attached TapeOut circuit on X Layer mainnet…</div>';
- const render=async()=>{try{const p=await lookupCircuit(c.tapeout,c.creator);if(version!==routeID||!output.isConnected)return;output.innerHTML=circuitResult(p)+`<button class="textbtn" id="recheck-circuit">Recheck circuit ownership ↻</button>`;}catch(e){if(version!==routeID||!output.isConnected)return;output.innerHTML=`<div class="info-box">TapeOut ownership could not be verified. ${esc(errorText(e))}</div><button class="textbtn" id="recheck-circuit">Retry ownership check ↻</button>`;}if($('#recheck-circuit'))$('#recheck-circuit').onclick=()=>{output.innerHTML='<p class="service-note">Rechecking circuit ownership…</p>';void render();}};
- await render();
+async function copy(t) {
+  try { await navigator.clipboard.writeText(t); toast('Copied.'); }
+  catch { modal('<h2>Copy this</h2><input class="share-link" id="copy-manual" readonly aria-label="Copy text">'); $('#copy-manual').value = t; $('#copy-manual').select(); }
 }
-function tapeOutPage(reference=null){
- app.innerHTML=`<section class="page"><div class="eyebrow">TAPEOUT × KHASI</div><h1>Know the circuit behind the creator.</h1><p class="page-intro">Read TapeOut circuit ownership directly from X Layer mainnet. No wallet connection, signature or mainnet transaction is needed for this check.</p><div class="create-layout"><form class="form-panel" id="tapeout-form"><h2>Check a circuit</h2><div class="fields"><label class="field">Processor number<input name="processor" inputmode="numeric" value="${esc(reference?.processor||'0')}" pattern="0|[1-9][0-9]{0,8}" required></label><label class="field">Circuit ID<input name="circuit" inputmode="numeric" value="${esc(reference?.circuit||'1')}" pattern="[1-9][0-9]{0,19}" required></label><label class="field full">Compare a creator wallet (optional)<input name="creator" placeholder="0x…" pattern="0x[a-fA-F0-9]{40}"><small>Only a matching onchain owner is reported as a creator match.</small></label></div><button class="btn fullwidth" style="margin-top:22px" type="submit">Check TapeOut circuit ↗</button><p class="service-note" id="tapeout-check-status" role="status"></p></form><aside><div class="info-box"><h3>How it works</h3><p>Khasi resolves the processor number through TapeOut’s X Layer factory, then reads the circuit’s current owner at the same pinned block. The result includes the actual processor address, circuit ID and block number.</p><p>Creators can attach a circuit when funding a new campaign. Its reference is stored in the onchain campaign message, and checked again on the claim page.</p><p>Rewards still use X Layer Testnet (1952). This read uses mainnet (196) without switching your wallet.</p><a class="textbtn break" target="_blank" rel="noopener" href="${TAPEOUT.explorer}/address/${TAPEOUT.factory}">Inspect TapeOut factory ↗</a></div></aside></div><div id="tapeout-result" aria-live="polite" style="margin-top:28px"></div></section>`;
- const form=$('#tapeout-form'),version=routeID;
- const check=async e=>{e?.preventDefault();const button=form.querySelector('button[type=submit]'),status=$('#tapeout-check-status');button.disabled=true;status.textContent='Reading registered processor and circuit ownership…';$('#tapeout-result').innerHTML='';try{const d=Object.fromEntries(new FormData(form)),r=circuitInput(d.processor,d.circuit),proof=await lookupCircuit(r,d.creator.trim());if(version!==routeID)return;$('#tapeout-result').innerHTML=circuitResult(proof);status.textContent='Ownership read completed. No transaction or wallet signature was requested.';}catch(e){if(version===routeID)status.textContent=errorText(e);}finally{if(button.isConnected)button.disabled=false;}};
- form.onsubmit=check;if(reference)void check();
+function mute(container) {
+  if (!muted.includes(container)) muted = [...muted, container];
+  store.set('khasi-muted', muted);
+  toast('Muted. Their posts are hidden on this device.');
+  route();
 }
+function timeAgo(seconds) {
+  const d = Math.max(0, Date.now() / 1000 - Number(seconds));
+  if (d < 60) return 'just now';
+  if (d < 3600) return Math.floor(d / 60) + 'm ago';
+  if (d < 86400) return Math.floor(d / 3600) + 'h ago';
+  if (d < 86400 * 30) return Math.floor(d / 86400) + 'd ago';
+  return new Date(Number(seconds) * 1000).toLocaleDateString();
+}
+function errorText(e) {
+  const pe = e?.info?.error || e?.error || e;
+  if (Number(pe?.code) === 4001 || e?.code === 'ACTION_REJECTED') return 'You cancelled the wallet request.';
+  if (Number(pe?.code) === 4100) return 'Wallet access needs refreshing. Open your wallet in Khasi and choose Refresh wallet permissions.';
+  if (Number(pe?.code) === -32002) return 'A wallet request is already open. Finish it in your wallet extension.';
+  if (e?.code === 'rpc' || /rpc\.|agree|conflict|short/i.test(e?.message || '')) return 'X Layer nodes did not agree on that read, or did not answer in time. Try again in a moment.';
+  const s = pe?.message || e?.message || 'Something went wrong.';
+  if (/insufficient funds/i.test(s)) return 'Not enough OKB on X Layer for gas.';
+  if (/input\.|bad input|leading zero|unknown area/i.test(s)) return 'That is not a valid .tape name. X Layer names look like 5.2.12, #5@2.12 or 5.2.12.tape.';
+  return String(s).slice(0, 240);
+}
+function walletLabel() { $('#wallet').innerHTML = address ? esc(short(address)) + (member?.vip ? ' <b class="badge vip">VIP</b>' : '') + ' <span>↗</span>' : 'Connect wallet <span>↗</span>'; }
+
+// ---------- membership ----------
+async function loadMembership({ fresh = false } = {}) {
+  const wallet = address;
+  member = null; circuits = []; circuitsState = 'idle';
+  if (!wallet) { memberState = 'idle'; walletLabel(); return; }
+  memberState = 'loading'; memberError = ''; rerenderIfGated();
+  try {
+    const m = await khasi.membership(wallet, { fresh });
+    if (lower(wallet) !== lower(address)) return;
+    member = m; memberState = 'ready'; walletLabel(); rerenderIfGated();
+    if (m.member) {
+      circuitsState = 'loading';
+      const list = await khasi.findCircuits(wallet, m).catch(() => []);
+      if (lower(wallet) !== lower(address)) return;
+      circuits = list; circuitsState = 'ready';
+      if (!activeCircuit || !list.some((c) => c.name === activeCircuit)) { if (list[0]) setActive(list[0].name); }
+      rerenderIfGated();
+    }
+  } catch (e) {
+    if (lower(wallet) !== lower(address)) return;
+    memberState = 'error'; memberError = errorText(e); rerenderIfGated();
+  }
+}
+function setActive(name) { activeCircuit = name; store.set('khasi-active-circuit', name); }
+function rerenderIfGated() {
+  const h = location.hash.slice(1) || 'home';
+  if (/^(square|lounge|inbox|home)/.test(h)) route();
+}
+
+/** Holders-only gate. Returns '' when the connected wallet may enter, otherwise the page to show. */
+function gate(vip = false) {
+  if (!address) return `<div class="empty"><h3>Holders only.</h3><p>Connect the wallet that holds your TapeOut circuit. Khasi checks every TapeOut processor on X Layer. No signature, no transaction.</p><button class="btn" data-connect>Connect wallet ↗</button></div>`;
+  if (memberState === 'loading' || memberState === 'idle') return `<div class="empty"><h3>Checking your circuits…</h3><p>Reading your TapeOut circuits from every processor on X Layer mainnet.</p></div>`;
+  if (memberState === 'error') return `<div class="empty"><h3>Couldn’t check your circuits.</h3><p>${esc(memberError)}</p><button class="btn" id="retry-member">Try again ↻</button></div>`;
+  if (!member.member) return `<div class="empty"><h3>TapeOut holders only.</h3><p>This wallet holds no TapeOut circuits on X Layer. Your circuit is your membership card: get one on TapeOut, then come back.</p><div class="buttons" style="justify-content:center"><a class="btn" href="https://github.com/TapeOutProtocol/TAPs" target="_blank" rel="noopener">What is TapeOut? ↗</a><button class="btn secondary" data-view="search">Browse .tape names</button></div></div>`;
+  if (vip && !member.vip) return `<div class="empty"><h3>VIP Lounge.</h3><p>The lounge is for holders of ${VIP_MIN_CIRCUITS} or more circuits. You hold ${member.count}. Hold ${VIP_MIN_CIRCUITS - member.count} more to get in.</p><button class="btn" data-view="square">Go to the Square ↗</button></div>`;
+  return '';
+}
+function bindGate() { if ($('#retry-member')) $('#retry-member').onclick = () => loadMembership({ fresh: true }); }
+
+// ---------- wallet UI ----------
+function walletOptions() {
+  if (address) {
+    walletPickerOpen = false;
+    modal(`<div class="eyebrow">YOUR MEMBERSHIP CARD</div><h2>${member?.vip ? 'VIP member' : member?.member ? 'Member' : 'Your wallet'}</h2><p class="break">${esc(address)}</p>
+      ${member ? `<div class="balance-grid"><div><small>TapeOut circuits on X Layer</small><strong>${member.count}</strong></div><div><small>Status</small><strong>${member.vip ? 'VIP ✦' : member.member ? 'Member ✓' : 'Not a holder'}</strong></div></div>` : '<p>Checking your circuits…</p>'}
+      ${circuits.length ? `<p>Your circuits: ${circuits.slice(0, 12).map((c) => `<button class="textbtn" data-tape="${esc(c.name)}">${esc(c.label)}</button>`).join(' · ')}${circuits.length > 12 ? ' …' : ''}</p>` : ''}
+      <button class="btn fullwidth" id="recheck">Recheck circuits ↻</button><button class="wallet-option" id="wallet-reauthorize">Refresh wallet permissions ↗</button><button class="wallet-option" id="disconnect">Disconnect</button>`);
+    $('#recheck').onclick = () => { dialog.close(); void loadMembership({ fresh: true }); toast('Rechecking your circuits…'); };
+    $('#wallet-reauthorize').onclick = async () => { try { await walletSession.reauthorize(); dialog.close(); toast('Wallet permissions refreshed.'); } catch (e) { toast(errorText(e)); } };
+    $('#disconnect').onclick = () => { walletSession.disconnect(); dialog.close(); };
+    $$('#dialog [data-tape]').forEach((b) => { b.onclick = () => { dialog.close(); navigate('tape=' + b.dataset.tape); }; });
+    return;
+  }
+  walletPickerOpen = true; requestWallets(); renderWalletPicker();
+}
+function renderWalletPicker() {
+  const opts = [...discovered];
+  const add = (name, provider) => { if (provider && typeof provider.request === 'function' && !opts.some((o) => o.provider === provider || o.info.name?.toLowerCase() === name.toLowerCase())) opts.push({ info: { name }, provider }); };
+  add('OKX Wallet', window.okxwallet?.ethereum || window.okxwallet);
+  for (const p of window.ethereum?.providers || [window.ethereum]) add(p?.isMetaMask ? 'MetaMask' : 'Browser wallet', p);
+  modal(`<div class="eyebrow">YOUR CIRCUIT IS YOUR CARD</div><h2>Connect your wallet.</h2><p>Choose the wallet that holds your TapeOut circuit. Khasi asks for your address only. Checking membership needs no signature and no transaction.</p><div id="wallet-choices">${opts.map((o, i) => `<button class="wallet-option" data-provider="${i}">${esc(o.info.name)} <span>↗</span></button>`).join('') || '<p>No wallet extension found. Open this site in your wallet’s browser, or install an EVM wallet.</p>'}</div><p id="wallet-connect-status" role="status"></p>`);
+  $$('[data-provider]').forEach((b) => {
+    b.onclick = async () => {
+      const provider = opts[Number(b.dataset.provider)]?.provider;
+      $$('[data-provider]').forEach((x) => { x.disabled = true; });
+      $('#wallet-connect-status').textContent = 'Check your wallet to finish connecting…';
+      try { const s = await walletSession.connect(provider); if (s.address) { walletPickerOpen = false; if (dialog.open) dialog.close(); toast('Wallet connected. Checking your circuits…'); } }
+      catch (e) { const m = errorText(e); toast(m); if ($('#wallet-connect-status')) $('#wallet-connect-status').textContent = m; }
+      finally { $$('[data-provider]').forEach((x) => { x.disabled = false; }); }
+    };
+  });
+}
+
+async function chainOK() {
+  const provider = injected, account = address;
+  if (!provider || !account) throw Error('Connect your wallet first.');
+  if (Number(await provider.request({ method: 'eth_chainId' })) !== CHAIN_ID) {
+    try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN_HEX }] }); }
+    catch (e) {
+      if (Number(e.code) !== 4902) throw e;
+      await provider.request({ method: 'wallet_addEthereumChain', params: [{ chainId: CHAIN_HEX, chainName: 'X Layer', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: ['https://rpc.xlayer.tech'], blockExplorerUrls: [EXPLORER] }] });
+    }
+  }
+  if (Number(await provider.request({ method: 'eth_chainId' })) !== CHAIN_ID) throw Error('Switch your wallet to X Layer (chain 196) to post.');
+  const accounts = await provider.request({ method: 'eth_accounts' });
+  if (provider !== injected || lower(accounts[0]) !== lower(account)) throw Error('Your wallet account changed. Reconnect and try again.');
+}
+
+// ---------- posting ----------
+function hubWarning(impl) {
+  return new Promise((resolve) => {
+    modal(`<div class="eyebrow">TAPEOUT HUB STATUS</div><h2>The messaging hub was changed.</h2><p>TapeOut’s owner upgraded the X Layer messaging hub to code (<span class="break">${esc(impl)}</span>) that is not in TapeOut’s published TAP-10 list. The spec tells apps not to send until it is listed.</p><p>The hub holds no funds. The risk is to message integrity: until TapeOut publishes and seals this code, its owner could change or misattribute messages.</p><label class="field"><span><input type="checkbox" id="hub-ack" style="width:auto;margin-right:8px"> I understand. Post anyway, for this session.</span></label><button class="btn fullwidth" id="hub-go" disabled>Post anyway ↗</button><button class="wallet-option" id="hub-no">Cancel</button>`);
+    $('#hub-ack').onchange = (e) => { $('#hub-go').disabled = !e.target.checked; };
+    $('#hub-go').onclick = () => { hubAcknowledged = true; dialog.close(); resolve(true); };
+    $('#hub-no').onclick = () => { dialog.close(); resolve(false); };
+    dialog.addEventListener('close', () => resolve(false), { once: true });
+  });
+}
+
+/** Send a public TapeSend message from one of the wallet's circuits. Returns the receipt or null. */
+async function sendMessage({ from, to, body, button }) {
+  if (!address) { walletOptions(); return null; }
+  const label = button.textContent;
+  button.disabled = true;
+  try {
+    button.textContent = 'Checking your circuit…';
+    let prepared;
+    try {
+      prepared = await khasi.prepareSend({ from, to, body, wallet: address, acknowledgedUnlistedHub: hubAcknowledged });
+    } catch (e) {
+      if (!(e instanceof HubChangedError)) throw e;
+      if (!ACCEPT_HUBS.map(lower).includes(lower(e.implementation))) {
+        modal(`<div class="eyebrow">TAPEOUT HUB STATUS</div><h2>Posting is paused.</h2><p>TapeOut’s X Layer messaging hub runs code (<span class="break">${esc(e.implementation || 'unknown')}</span>) that is not in TapeOut’s published TAP-10 list. TapeOut’s rules say apps must not send until it is listed, so Khasi won’t.</p><p>Reading still works. Posting reopens as soon as TapeOut publishes the new hub version.</p>`);
+        return null;
+      }
+      if (!(await hubWarning(e.implementation))) return null;
+      prepared = await khasi.prepareSend({ from, to, body, wallet: address, acknowledgedUnlistedHub: true });
+    }
+    const { sender, tx } = prepared;
+    if (sending.has(sender.container)) throw Error(`A message from ${sender.label} is still confirming. Wait for it before sending another.`);
+    button.textContent = 'Switching to X Layer…';
+    await chainOK();
+    button.textContent = 'Confirm in your wallet…';
+    const hash = await injected.request({ method: 'eth_sendTransaction', params: [{ from: address, to: tx.to, data: tx.data }] });
+    sending.add(sender.container);
+    button.textContent = 'Publishing on X Layer…';
+    toast('Sent. Waiting for X Layer to confirm.');
+    let receipt = null;
+    for (let i = 0; i < 90 && !receipt; i++) { await new Promise((r) => setTimeout(r, 2000)); receipt = await khasi.receipt(hash); }
+    if (!receipt) { toast('Still confirming. It will appear once X Layer includes it.'); return null; }
+    sending.delete(sender.container);
+    if (receipt.status !== '0x1') throw Error('The transaction failed on X Layer.');
+    toast(`Posted from ${sender.label}.`);
+    return { hash, receipt };
+  } catch (e) {
+    toast(errorText(e));
+    return null;
+  } finally {
+    if (button.isConnected) { button.disabled = false; button.textContent = label; }
+  }
+}
+
+// ---------- rendering pieces ----------
+function circuitPicker(id) {
+  const options = circuits.map((c) => `<option value="${esc(c.name)}" ${c.name === activeCircuit ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+  const custom = !circuits.some((c) => c.name === activeCircuit);
+  return `<label class="field">Post as<select id="${id}-select">${options}<option value="__other" ${custom ? 'selected' : ''}>Another circuit…</option></select></label>
+    <label class="field" id="${id}-other" ${custom ? '' : 'hidden'}>Circuit name<input id="${id}-input" placeholder="e.g. 5.2.12" value="${custom ? esc(activeCircuit) : ''}"><small>${circuitsState === 'loading' ? 'Looking for your circuits…' : 'Khasi checks you hold it and that it is opened.'}</small></label>`;
+}
+function bindPicker(id) {
+  const sel = $(`#${id}-select`), other = $(`#${id}-other`), input = $(`#${id}-input`);
+  if (!sel) return () => activeCircuit;
+  sel.onchange = () => { other.hidden = sel.value !== '__other'; if (sel.value !== '__other') setActive(sel.value); };
+  input.oninput = () => setActive(input.value.trim());
+  return () => (sel.value === '__other' ? input.value.trim() : sel.value);
+}
+function composer(id, placeholder) {
+  return `<form class="form-panel composer" id="${id}"><div class="fields">${circuitPicker(id)}<label class="field full">Your post<textarea name="body" maxlength="${BODY_MAX_BYTES}" placeholder="${esc(placeholder)}" required></textarea><small><span id="${id}-count">0</span> / ${BODY_MAX_BYTES} bytes · Public and permanent on X Layer. Costs a little OKB gas.</small></label></div><button class="btn fullwidth" type="submit" style="margin-top:18px">Post onchain ↗</button></form>`;
+}
+
+function senderHTML(sender, vip) {
+  if (!sender?.label) return `<span class="post-name">${esc(short(sender?.container || ''))}</span>`;
+  return `<button class="post-name" data-tape="${esc(sender.name)}">${esc(sender.label)}</button>${vip ? ' <b class="badge vip">VIP</b>' : ''}`;
+}
+function contentHTML(c) {
+  if (!c) return '<p class="post-body muted">Loading…</p>';
+  if (c.status === 'ok') return `${c.subject ? `<h3 class="post-subject">${esc(c.subject)}</h3>` : ''}<p class="post-body">${esc(c.body)}</p>${c.droppedAttachments ? `<small class="muted">${c.droppedAttachments} attachment(s) failed checks and are not shown.</small>` : ''}${c.attachments ? `<small class="muted">${c.attachments} attachment(s). Khasi doesn’t display attachments yet.</small>` : ''}`;
+  if (c.status === 'sealed') return `<p class="post-body sealed">🔒 Private message, encrypted with TapeSend. Khasi never creates TapeSend keys, so it can’t open it. Read it in a TapeSend client you trust, built from <a class="textbtn" href="${TAPESEND_SOURCE}" target="_blank" rel="noopener">TapeOut’s official source ↗</a>.</p>`;
+  if (c.status === 'unavailable') return '<p class="post-body muted">The message text could not be fetched from X Layer nodes right now.</p>';
+  return `<p class="post-body muted">This message is ${esc(c.status)} and can’t be shown.</p>`;
+}
+function postHTML(m, { vip = false, showActions = true } = {}) {
+  const from = m.sender?.container || m.from;
+  return `<article class="post"><div class="post-head"><span class="avatar" aria-hidden="true">${esc((m.sender?.label || '#').replace(/^#/, '').slice(0, 2))}</span><div class="post-meta">${senderHTML(m.sender, vip)}<small>${esc(m.sender?.cpuName || '')}${m.sender?.cpuName ? ' · ' : ''}${esc(timeAgo(m.timestamp))}</small></div></div>${contentHTML(m.content)}<div class="post-foot"><a class="textbtn" href="${EXPLORER}/block/${m.blockNumber}" target="_blank" rel="noopener">Block ${m.blockNumber} ↗</a>${showActions && m.sender?.name ? `<button class="textbtn" data-message="${esc(m.sender.name)}">Message</button>` : ''}${showActions ? `<button class="textbtn subtle" data-mute="${esc(from)}">Mute</button>` : ''}</div></article>`;
+}
+
+const vipCache = new Map();
+async function senderIsVip(sender) {
+  if (!sender?.holder) return false;
+  if (vipCache.has(sender.holder)) return vipCache.get(sender.holder);
+  const p = khasi.membership(sender.holder).then((m) => m.vip).catch(() => false);
+  vipCache.set(sender.holder, p);
+  return p;
+}
+
+// ---------- pages ----------
+function home() {
+  const card = circuits[0]?.label || '#4246@2.0';
+  app.innerHTML = `<section class="hero"><div><div class="eyebrow"><span class="small-dot"></span> TAPEOUT HOLDERS ONLY · X LAYER</div><h1>Your circuit.<br>Your <em>voice.</em></h1><p>The social app for TapeOut holders.<br>Post to the Square. Meet VIPs in the Lounge.<br>Find anyone by their .tape name.</p><div class="buttons"><button class="btn" data-view="square">Enter the Square <span>↗</span></button><button class="btn secondary" data-view="search">Find a .tape name <span>+</span></button></div><div class="micro"><b>↗ X Layer mainnet</b><span>Your circuit is your membership card.</span></div></div><div class="hero-art" aria-label="An illustrative TapeOut membership card"><div class="orbit"></div><div class="orbit two"></div><div class="giftcard"><div class="top">khasi <span>↗</span></div><div class="star">✳</div><div style="font-size:11px;margin-bottom:4px">TAPEOUT MEMBER</div><div class="amount">${esc(card)}</div><div class="bottom"><span>HOLD. OPEN. POST.</span><span>VIP AT ${VIP_MIN_CIRCUITS}+</span></div></div><div class="floating one"><span>✓</span> Holder verified onchain</div><div class="floating two"><span>✦</span> VIP Lounge unlocked</div><div class="art-label">YOUR CIRCUIT, YOUR CARD.</div></div></section>
+  <div class="strip"><span class="strip-head">MADE FOR TAPEOUT HOLDERS</span><strong>↗ The Square</strong><strong>✳ VIP Lounge</strong><strong>◇ .tape profiles</strong><span class="strip-head">ONCHAIN. UNCENSORED.</span></div>
+  <section class="section"><div class="section-head"><div><h2>Latest in the Square.</h2><p>Public posts from TapeOut holders, read straight from X Layer.</p></div><button class="textbtn" data-view="square">Open the Square ↗</button></div><div id="home-feed" class="feed"><p class="page-intro">Reading the Square from X Layer…</p></div></section>
+  <section class="section" style="border-top:1px solid var(--border)"><div class="eyebrow">HOW MEMBERSHIP WORKS</div><h2 style="font-size:32px;font-weight:500;letter-spacing:-1px">Hold. Open. Post.</h2><div class="step-grid"><div><div class="step-num">01 / HOLD</div><h3>Own a circuit.</h3><p>Any TapeOut circuit on X Layer is your membership card. Hold ${VIP_MIN_CIRCUITS} or more and you’re VIP. Sell it and your access goes with it.</p></div><div><div class="step-num">02 / OPEN</div><h3>Open its container.</h3><p>Open your circuit’s container once in TapeOut. It becomes an onchain identity, like #5@2.12, that can post and receive messages.</p></div><div><div class="step-num">03 / POST</div><h3>Say it onchain.</h3><p>Post to the Square, talk in the Lounge or message any .tape name. Every post is a TapeSend message stored by TapeOut on X Layer.</p></div></div></section>
+  <section class="bottom-cta"><div><h2>Your circuit is your membership card.</h2><p>Connect your wallet. Khasi checks every TapeOut processor for your circuits.</p></div><button class="btn" ${address ? 'data-view="square"' : 'data-connect'}>${address ? 'Enter the Square ↗' : 'Check my membership ↗'}</button></section>`;
+  bind();
+  void (async (version) => {
+    try {
+      const r = await khasi.loadMailbox(boardEndpoint('square'), { limit: 6, muted });
+      if (version !== routeID) return;
+      const list = r.items.slice(0, 3);
+      $('#home-feed').innerHTML = list.length ? list.map((m) => postHTML(m, { showActions: false })).join('') : '<div class="empty"><h3>The Square is quiet.</h3><p>Be the first TapeOut holder to post here.</p><button class="btn" data-view="square">Write the first post ↗</button></div>';
+      bind();
+    } catch (e) { if (version === routeID) $('#home-feed').innerHTML = `<div class="info-box">${esc(errorText(e))}</div>`; }
+  })(routeID);
+}
+
+async function boardPage(key, version) {
+  const board = BOARDS[key], endpoint = boardEndpoint(key), vipOnly = board.vipOnly;
+  const intro = vipOnly
+    ? `For holders of ${VIP_MIN_CIRCUITS}+ circuits. Only posts from VIP holders are shown here. Posts are public onchain, so “VIP only” is a room, not a secret.`
+    : 'The public board for TapeOut holders. Every post is a TapeSend message from a holder’s circuit, stored by TapeOut on X Layer. Nobody owns this board, and nobody can delete from it.';
+  app.innerHTML = `<section class="page"><div class="eyebrow"><span class="small-dot"></span> ${vipOnly ? 'VIP LOUNGE · 3+ CIRCUITS' : 'THE SQUARE · PUBLIC BOARD'}</div><h1>${vipOnly ? 'The <em>VIP</em> Lounge.' : 'Say it <em>onchain.</em>'}</h1><p class="page-intro">${intro}</p><div id="board-gate"></div><div class="create-layout"><div><div id="board-composer"></div><div id="feed" class="feed"><p class="page-intro">Reading posts from X Layer…</p></div><div id="older"></div></div><aside><div class="info-box"><h3 style="margin-bottom:8px">Board address</h3><p class="break">${esc(parseEndpointId(endpoint).container)}</p><p>An ownerless TapeSend inbox on X Layer (chain ${CHAIN_ID}). Khasi reads it with strict agreement across independent X Layer node operators and checks every post against its onchain digest.</p></div><div class="info-box" id="trust">Checking TapeOut hub status…</div>${muted.length ? `<div class="info-box">${muted.length} muted sender(s) on this device. <button class="textbtn" id="unmute">Unmute all</button></div>` : ''}</aside></div></section>`;
+  bind();
+  if ($('#unmute')) $('#unmute').onclick = () => { muted = []; store.set('khasi-muted', []); route(); };
+  void showTrust(version);
+  const blocked = gate(vipOnly);
+  if (blocked) { $('#board-gate').innerHTML = blocked; bind(); bindGate(); }
+  else {
+    $('#board-composer').innerHTML = composer('compose', vipOnly ? 'Something for the lounge…' : 'What are you building on TapeOut?');
+    const getFrom = bindPicker('compose');
+    const form = $('#compose');
+    form.elements.body.oninput = (e) => { $('#compose-count').textContent = new TextEncoder().encode(e.target.value).length; };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const from = getFrom();
+      if (!from) return toast('Choose which circuit to post from.');
+      const r = await sendMessage({ from, to: endpoint, body: form.elements.body.value, button: e.submitter });
+      if (r) { form.reset(); if (version === routeID) route(); }
+    };
+  }
+  if (vipOnly && blocked) { $('#feed').innerHTML = ''; return; }
+  await loadFeed(endpoint, version, { vipOnly });
+}
+
+async function loadFeed(endpoint, version, { vipOnly = false, before } = {}) {
+  try {
+    const r = await khasi.loadMailbox(endpoint, { before, limit: 25, muted });
+    if (version !== routeID) return;
+    const vips = await Promise.all(r.items.map((m) => senderIsVip(m.sender)));
+    if (version !== routeID) return;
+    const shown = r.items.filter((_, i) => !vipOnly || vips[i]);
+    const html = shown.map((m) => postHTML(m, { vip: vips[r.items.indexOf(m)] })).join('');
+    const feed = $('#feed');
+    if (!before) feed.innerHTML = html || `<div class="empty"><h3>${vipOnly ? 'The lounge is empty.' : 'The Square is quiet.'}</h3><p>${r.count ? 'No posts to show on this page.' : 'Be the first to post. Your circuit’s name shows next to it.'}</p></div>`;
+    else feed.insertAdjacentHTML('beforeend', html);
+    $('#older').innerHTML = `${r.folded ? `<p class="service-note">${r.folded} post(s) folded: muted senders, repeats, or more than 3 from one sender on this page.</p>` : ''}${r.next ? '<button class="btn secondary" id="load-older" style="margin-top:18px">Older posts ↓</button>' : ''}<p class="service-note">${r.count} message(s) on this board · read at X Layer block ${Number(r.block)}</p>`;
+    if ($('#load-older')) $('#load-older').onclick = () => loadFeed(endpoint, version, { vipOnly, before: r.next });
+    bind();
+  } catch (e) { if (version === routeID) $('#feed').innerHTML = `<div class="info-box">${esc(errorText(e))} <button class="textbtn" id="retry-feed">Try again ↻</button></div>`; if ($('#retry-feed')) $('#retry-feed').onclick = route; }
+}
+
+async function showTrust(version) {
+  try {
+    const t = await khasi.trustStatus();
+    if (version !== routeID || !$('#trust')) return;
+    const allowance = khasi.hubAllowance(t.hub);
+    $('#trust').innerHTML = `<h3 style="margin-bottom:8px">TapeOut hub status</h3>
+      <p>${allowance === 'accepted' ? '✓ Hub code is on TAP-10’s accepted list.' : allowance === 'needs-ack' ? '⚠ The hub was upgraded to code not yet on TAP-10’s accepted list. Khasi asks before posting.' : '⚠ The hub runs code not on TAP-10’s accepted list. Posting is paused. Reading works.'}</p>
+      <p>${t.hub.inEffect ? '✓ Hub sealed.' : '⚠ Hub not sealed yet: its owner can still change it.'} ${t.factory.circuitsIntact ? '✓ Circuit code unchanged.' : '⚠ Circuit code changed: messaging stopped.'}</p>`;
+  } catch { if ($('#trust')) $('#trust').textContent = 'Hub status unavailable right now.'; }
+}
+
+async function inboxPage(arg, version) {
+  const prefillTo = arg || '';
+  app.innerHTML = `<section class="page"><div class="eyebrow"><span class="small-dot"></span> INBOX · TAPESEND ON X LAYER</div><h1>Your <em>inbox.</em></h1><p class="page-intro">Messages sent to your circuit’s TapeSend address. Public messages show here. Private ones are encrypted with TapeSend and stay sealed.</p><div id="inbox-gate"></div><div id="inbox-body"></div></section>`;
+  bind();
+  const blocked = gate(false);
+  if (blocked) { $('#inbox-gate').innerHTML = blocked; bind(); bindGate(); return; }
+  $('#inbox-body').innerHTML = `<div class="create-layout"><div><div class="form-panel"><div class="fields">${circuitPicker('inbox')}<div class="field" style="justify-content:end"><button class="btn secondary" id="inbox-load">Open inbox ↻</button></div></div></div><div class="tabs"><button class="filter active" data-tab="in">Received</button><button class="filter" data-tab="out">Sent</button></div><div id="inbox-list" class="feed"></div><div id="older"></div></div><aside><form class="form-panel" id="dm"><h2>New message</h2><div class="fields"><label class="field full">To<input name="to" placeholder=".tape name, e.g. 5.2.12" value="${esc(prefillTo)}" required></label><label class="field full">Message<textarea name="body" maxlength="${BODY_MAX_BYTES}" required placeholder="Public message. Anyone can read it."></textarea><small>Khasi sends public messages only, and only to circuits without a private TapeSend key, as TAP-10 requires.</small></label></div><p class="service-note" id="dm-check" role="status"></p><button class="btn fullwidth" type="submit" style="margin-top:12px">Send public message ↗</button></form></aside></div>`;
+  const getFrom = bindPicker('inbox');
+  let tab = 'in';
+  const load = async (before) => {
+    const name = getFrom();
+    if (!name) { $('#inbox-list').innerHTML = '<div class="empty"><h3>Choose a circuit.</h3><p>Pick one of your circuits, or type its name.</p></div>'; return; }
+    if (!before) $('#inbox-list').innerHTML = '<p class="page-intro">Reading your inbox from X Layer…</p>';
+    try {
+      const me = await khasi.resolve(name);
+      if (version !== routeID) return;
+      if (me.status !== 'ok' && me.status !== 'not-opened') throw Error(`${name} could not be resolved (${me.status}).`);
+      if (lower(me.holder) !== lower(address)) throw Error(`Your wallet doesn’t hold ${me.label}.`);
+      const r = tab === 'in' ? await khasi.loadMailbox(me.endpoint, { before, limit: 25, muted }) : await khasi.loadSent(me.container, { before, limit: 25 });
+      if (version !== routeID) return;
+      const rows = tab === 'in' ? r.items : await Promise.all(r.items.map(async (m) => ({ ...m, sender: await describeEndpoint(m.to) })));
+      const html = rows.map((m) => (tab === 'in' ? postHTML(m) : sentHTML(m))).join('');
+      if (!before) $('#inbox-list').innerHTML = html || `<div class="empty"><h3>${tab === 'in' ? 'No messages yet.' : 'Nothing sent yet.'}</h3><p>${me.status === 'not-opened' ? `${esc(me.label)} isn’t opened yet. Open it in TapeOut to send and receive.` : `Your TapeSend address is ${esc(me.label)}.`}</p></div>`;
+      else $('#inbox-list').insertAdjacentHTML('beforeend', html);
+      $('#older').innerHTML = `${r.next ? '<button class="btn secondary" id="load-older" style="margin-top:18px">Older ↓</button>' : ''}<p class="service-note">${r.count} message(s) · ${esc(me.label)} · ${me.key?.usable ? 'has a private TapeSend key' : 'no private TapeSend key'}</p>`;
+      if ($('#load-older')) $('#load-older').onclick = () => load(r.next);
+      bind();
+    } catch (e) { if (version === routeID) $('#inbox-list').innerHTML = `<div class="info-box">${esc(errorText(e))}</div>`; }
+  };
+  $('#inbox-load').onclick = () => load();
+  $$('[data-tab]').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; $$('[data-tab]').forEach((x) => x.classList.toggle('active', x === b)); load(); }; });
+  const dm = $('#dm');
+  dm.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = e.submitter, check = $('#dm-check');
+    try {
+      check.textContent = 'Checking the recipient…';
+      const target = await khasi.directTarget(dm.elements.to.value);
+      if (target.privateOnly) { check.innerHTML = `${esc(target.label)} has a private TapeSend key, so messages to it should be encrypted. Khasi doesn’t create TapeSend keys. Use a TapeSend client built from <a class="textbtn" href="${TAPESEND_SOURCE}" target="_blank" rel="noopener">TapeOut’s official source ↗</a>.`; return; }
+      check.textContent = `${target.label} has no private key. This message will be public.`;
+      const r = await sendMessage({ from: getFrom(), to: target.endpoint, body: dm.elements.body.value, button: btn });
+      if (r) { dm.reset(); check.textContent = `Delivered to ${target.label}.`; tab = 'out'; $$('[data-tab]').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'out')); load(); }
+    } catch (err) { check.textContent = errorText(err); }
+  };
+  void load();
+}
+function sentHTML(m) {
+  return `<article class="post"><div class="post-head"><span class="avatar" aria-hidden="true">→</span><div class="post-meta"><span>To ${m.sender?.html || esc(short(m.to))}</span><small>${esc(timeAgo(m.timestamp))}</small></div></div>${contentHTML(m.content)}<div class="post-foot"><a class="textbtn" href="${EXPLORER}/block/${m.blockNumber}" target="_blank" rel="noopener">Block ${m.blockNumber} ↗</a></div></article>`;
+}
+async function describeEndpoint(endpoint) {
+  for (const k of Object.keys(BOARDS)) if (boardEndpoint(k) === lower(endpoint)) return { html: `<button class="post-name" data-view="${k}">${esc(BOARDS[k].title)}</button>` };
+  const ep = parseEndpointId(endpoint);
+  if (!ep || ep.chainId !== CHAIN_ID) return { html: esc(short(endpoint)) };
+  const s = await khasi.identify(ep.container).catch(() => null);
+  return { html: s?.label ? `<button class="post-name" data-tape="${esc(s.name)}">${esc(s.label)}</button>` : esc(short(ep.container)) };
+}
+
+function searchPage(version) {
+  app.innerHTML = `<section class="page"><div class="eyebrow"><span class="small-dot"></span> .TAPE DIRECTORY · X LAYER</div><h1>Find anyone by <em>.tape</em> name.</h1><p class="page-intro">Look up any X Layer circuit: its holder, whether it can receive private messages, its onchain website and what it has posted. Anyone can search. No wallet needed.</p><form class="form-panel" id="search-form"><div class="fields"><label class="field full">.tape name, container address or processor#ID<input name="q" placeholder="5.2.12 · #5@2.12 · 5.2.12.tape · 0x…" required></label></div><button class="btn fullwidth" type="submit" style="margin-top:18px">Look it up ↗</button><p class="service-note" id="search-status" role="status"></p></form>${circuits.length ? `<h2 style="font-size:23px;margin:35px 0 18px">Your circuits</h2><div class="chips">${circuits.map((c) => `<button class="filter" data-tape="${esc(c.name)}">${esc(c.label)}</button>`).join('')}</div>` : ''}<h2 style="font-size:23px;margin:35px 0 18px">Active in the Square</h2><div id="active" class="chips"><p class="page-intro">Reading the Square…</p></div></section>`;
+  bind();
+  $('#search-form').onsubmit = (e) => {
+    e.preventDefault();
+    const q = e.target.elements.q.value.trim();
+    try { const p = parseTapeName(q); navigate('tape=' + (p.kind === 'name' ? `${p.tokenId}.2.${p.cpu}` : q)); }
+    catch (err) { $('#search-status').textContent = errorText(err); }
+  };
+  void (async () => {
+    try {
+      const r = await khasi.loadMailbox(boardEndpoint('square'), { limit: 50, muted, perSender: 50 });
+      if (version !== routeID) return;
+      const seen = new Map();
+      for (const m of r.items) if (m.sender?.name && !seen.has(m.sender.name)) seen.set(m.sender.name, m.sender);
+      $('#active').innerHTML = seen.size ? [...seen.values()].map((s) => `<button class="filter" data-tape="${esc(s.name)}">${esc(s.label)}</button>`).join('') : '<p class="page-intro">Nobody has posted yet.</p>';
+      bind();
+    } catch (e) { if (version === routeID) $('#active').innerHTML = `<p class="page-intro">${esc(errorText(e))}</p>`; }
+  })();
+}
+
+const SITE_CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; media-src data:\">";
+async function profilePage(input, version) {
+  app.innerHTML = '<section class="page"><p class="page-intro">Resolving that name on X Layer with strict agreement…</p></section>';
+  const r = await khasi.resolve(decodeURIComponent(input));
+  if (version !== routeID) return;
+  if (r.status !== 'ok' && r.status !== 'not-opened') {
+    app.innerHTML = `<section class="page"><button class="textbtn" data-view="search">← Search</button><h1>Not found.</h1><p class="page-intro">${esc(decodeURIComponent(input))}: ${r.status === 'no-such-cpu' ? 'there is no processor with that number on X Layer.' : r.status === 'no-such-token' ? 'that processor has no circuit with this ID.' : r.status === 'not-tapeout' ? 'this is not a TapeOut circuit container.' : esc(r.status)}</p></section>`;
+    bind(); return;
+  }
+  const name = `${r.tokenId}.2.${r.cpu}`;
+  app.innerHTML = `<section class="page"><button class="textbtn" data-view="search">← Search</button><div class="eyebrow" style="margin-top:20px"><span class="small-dot"></span> ${esc(name)}.tape</div><h1>${esc(r.label)} <span id="profile-vip"></span></h1><p class="page-intro">${esc(r.cpuName || 'TapeOut processor')} · processor ${esc(String(r.cpu))} · circuit #${esc(String(r.tokenId))} on X Layer</p>
+  <div class="create-layout"><div class="form-panel"><h2>Onchain identity</h2>
+    <div class="account-row"><span>Holder</span><strong><a class="textbtn break" href="${EXPLORER}/address/${esc(r.holder)}" target="_blank" rel="noopener">${esc(short(r.holder))} ↗</a></strong></div>
+    <div class="account-row"><span>Circuits held</span><strong id="holder-count">…</strong></div>
+    <div class="account-row"><span>Container</span><strong class="break">${esc(short(r.container))}</strong></div>
+    <div class="account-row"><span>Opened</span><strong>${r.opened ? 'Yes ✓ can post and send' : 'Not yet'}</strong></div>
+    <div class="account-row"><span>Private messages</span><strong>${r.key?.usable ? 'Has a TapeSend key 🔒' : 'No key · public messages only'}</strong></div>
+    <div class="buttons" style="margin-top:22px;flex-wrap:wrap">${member?.member ? `<button class="btn" data-message="${esc(name)}">Message ↗</button>` : ''}<button class="btn secondary" data-copy="${esc(name)}.tape">Copy name</button></div>
+  </div><aside><div class="preview-label">ONCHAIN WEBSITE · ${esc(name)}.tape</div><div id="site" class="site-box"><p class="page-intro">Reading and verifying the site from X Layer…</p></div></aside></div>
+  <h2 style="font-size:23px;margin:40px 0 18px">Posts in the Square</h2><div id="profile-posts" class="feed"><p class="page-intro">Reading posts…</p></div></section>`;
+  bind();
+  void khasi.membership(r.holder).then((m) => { if (version !== routeID) return; $('#holder-count').textContent = `${m.count}${m.vip ? ' · VIP ✦' : ''}`; if (m.vip) $('#profile-vip').innerHTML = '<b class="badge vip big">VIP</b>'; }).catch(() => { if ($('#holder-count')) $('#holder-count').textContent = 'unavailable'; });
+  void khasi.site(name).then((s) => {
+    if (version !== routeID) return;
+    if (s.status === 'ok') {
+      const html = new TextDecoder().decode(s.bytes);
+      $('#site').innerHTML = `<iframe class="site-frame" sandbox title="${esc(name)}.tape preview"></iframe><p class="service-note">${esc(s.path)} · ${s.size.toLocaleString()} bytes · SHA-256 verified against the chain. Static preview: scripts and outside requests are blocked.</p>`;
+      $('#site .site-frame').srcdoc = SITE_CSP + html;
+    } else {
+      $('#site').innerHTML = `<div class="empty"><h3>${s.status === 'not-opened' ? 'Not opened yet.' : s.status === 'unpaid' ? 'Site not activated.' : s.status === 'empty' ? 'No website yet.' : 'No preview.'}</h3><p>${s.status === 'unpaid' ? 'This circuit has files, but its name isn’t paid for, so compliant viewers don’t show it.' : s.status === 'empty' ? 'This circuit hasn’t published any files.' : 'Status: ' + esc(s.status)}</p></div>`;
+    }
+  }).catch((e) => { if (version === routeID) $('#site').innerHTML = `<div class="info-box">${esc(errorText(e))}</div>`; });
+  void khasi.loadSent(r.container, { limit: 50, to: boardEndpoint('square') }).then((p) => {
+    if (version !== routeID) return;
+    const sender = { container: r.container, label: r.label, name, cpuName: r.cpuName, holder: r.holder };
+    $('#profile-posts').innerHTML = p.items.length ? p.items.map((m) => postHTML({ ...m, sender }, { showActions: false })).join('') : '<p class="page-intro">No posts in the Square yet.</p>';
+    bind();
+  }).catch((e) => { if (version === routeID) $('#profile-posts').innerHTML = `<p class="page-intro">${esc(errorText(e))}</p>`; });
+}
+
+// ---------- router ----------
+async function route() {
+  const version = ++routeID, hash = location.hash.slice(1) || 'home';
+  walletLabel();
+  const view = hash.split('=')[0];
+  $$('nav .nav').forEach((b) => b.classList.toggle('active', b.dataset.view === view || (view === 'tape' && b.dataset.view === 'search')));
+  try {
+    if (hash === 'square') await boardPage('square', version);
+    else if (hash === 'lounge') await boardPage('lounge', version);
+    else if (hash === 'inbox' || hash.startsWith('inbox=')) await inboxPage(decodeURIComponent(hash.slice(6)), version);
+    else if (hash === 'search') searchPage(version);
+    else if (hash.startsWith('tape=')) await profilePage(hash.slice(5), version);
+    else home();
+    if (version === routeID) bind();
+  } catch (e) {
+    if (version !== routeID) return;
+    app.innerHTML = `<section class="page"><h1>Let’s try that again.</h1><p class="page-intro">${esc(errorText(e))}</p><div class="buttons"><button class="btn" id="retry-route">Try again ↻</button><button class="btn secondary" data-view="home">Home</button></div></section>`;
+    $('#retry-route').onclick = route; bind();
+  }
+}
+// Navigating to a new page scrolls to the top; re-renders of the same page keep the reader's place.
+let lastHash = null;
+window.addEventListener('hashchange', () => { if (location.hash !== lastHash) { lastHash = location.hash; window.scrollTo(0, 0); } route(); });
+
+$('.close').onclick = () => { walletPickerOpen = false; dialog.close(); };
+dialog.addEventListener('close', () => { walletPickerOpen = false; });
+dialog.addEventListener('click', (e) => { if (e.target === dialog) { const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close(); } });
+$('#wallet').onclick = walletOptions;
+$('#about').onclick = () => modal(`<div class="eyebrow">HOW KHASI WORKS</div><h2>Your circuit is your membership card.</h2><p><strong>Holders only.</strong> Khasi counts your TapeOut circuits across every processor on X Layer. Hold one to post; hold ${VIP_MIN_CIRCUITS}+ for the VIP Lounge. Sell your circuits and access goes with them. The gate is in the app: data on X Layer is public.</p><p><strong>Onchain posts.</strong> Every post is a public TapeSend message (TAP-10), sent from your circuit’s container to TapeOut’s hub on X Layer. Khasi has no server database: it reads the hub directly from several independent X Layer nodes and checks every message against its onchain digest.</p><p><strong>Private messages.</strong> TapeSend encryption keys come from a signature TAP-10 reserves for the official TapeSend client, so Khasi never asks for it. Encrypted messages show as sealed.</p><p><strong>Built on TapeKit.</strong> Khasi uses TapeOut’s MIT-licensed TapeKit for names, reads and message formats.</p>`);
+bind();
+route();
