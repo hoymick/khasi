@@ -26,8 +26,8 @@ Live: https://khasi.hoymick240.workers.dev/
 
 On 2026-11-18 (X Layer block 76218561) the DeWEB hub's owner upgraded the X Layer hub to `0xf6b8…9261`. That implementation is **not** in TAP-10's accepted list or in TapeKit, and its code differs from the listed one. TAP-10 §13.8 says clients must not send while the hub is not accepted. Khasi shows the status live on every board.
 
-- **Default build (strict):** reading works, posting is paused.
-- **Operator switch:** list the implementation in `khasi.config.json` → `acceptHubs`. Users then see a warning and must tick a box before each session's first post.
+- **This deployment:** `khasi.config.json` → `acceptHubs` lists that implementation, so users can post after they tick a box on a warning that explains the hub is unlisted and unsealed. Any other unlisted hub code stops posting entirely.
+- **Strict mode:** set `acceptHubs` to `[]`. Reading still works and posting is paused, as TAP-10 requires.
 
 Details and evidence: `deployments/xlayer-mainnet-checks.json`. That file also records that `www.tapesend.com`, the origin TAP-10 reserves for key creation, is currently a parked domain, so Khasi links to TapeKit's source instead.
 

@@ -19,7 +19,7 @@ TapeOut is most of the product. Without circuits Khasi has no members, no identi
 
 ## Safety and protocol findings
 - Khasi never asks for the TapeSend key signature (TAP-10 §14.2). Encrypted messages are shown as sealed.
-- The X Layer hub was upgraded on 2026-11-18 to an implementation not listed in TAP-10 or TapeKit. Khasi detects this live. Its default build pauses posting as §13.8 requires; reading still works. Evidence: `deployments/xlayer-mainnet-checks.json`.
+- The X Layer hub was upgraded on 2026-11-18 to an implementation not listed in TAP-10 or TapeKit. Khasi detects this live and tells users before they post. Posting through this specific implementation is allowed only after the user ticks a warning; any other unlisted hub code stops posting, and a one-line config change restores strict §13.8 behaviour. Evidence: `deployments/xlayer-mainnet-checks.json`.
 - `www.tapesend.com`, the only origin TAP-10 allows for key creation, currently serves a domain-parking page. Khasi does not link to it.
 
 ## Commercial model (proposed, not implemented)

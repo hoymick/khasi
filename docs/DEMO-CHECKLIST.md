@@ -2,7 +2,7 @@
 
 Before recording:
 - [ ] A wallet holding at least one **opened** X Layer TapeOut circuit, with a little OKB for gas. For the Lounge, a wallet with 3+ circuits.
-- [ ] Decide on posting: strict (default, posting paused while the X Layer hub is unlisted) or the `acceptHubs` switch (see README, Hub status). If strict, demo reading, profiles and the pause message.
+- [ ] Posting runs in "allow with warning" mode: the first post in a session shows the hub warning. Tick it on camera; it shows Khasi checks the protocol live.
 
 Story:
 1. **Hook (15s)** — "Your TapeOut circuit is your membership card." Home page.
