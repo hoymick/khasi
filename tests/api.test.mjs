@@ -303,3 +303,26 @@ test('processor communities: posts, community feed and verified holder badge', a
   await a.post('/api/wallet/unlink');
   assert.equal((await b.get('/api/feed?community=393')).data.posts[1].holder, false, 'unlinking removes the holder badge');
 });
+
+test('official communities: list, join, post, feeds', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env);
+  await a.post('/api/register', { username: 'joiner', password: 'longenough' });
+  await b.post('/api/register', { username: 'poster', password: 'longenough' });
+  const list = (await a.get('/api/spaces')).data.spaces;
+  assert.equal(list.length, 6);
+  assert.deepEqual(list.map((x) => x.slug), ['builders', 'xlayer', 'sites', 'collectors', 'devs', 'newcomers']);
+  assert.equal((await a.post('/api/spaces/nope/join', { join: true })).status, 404);
+  assert.deepEqual((await a.post('/api/spaces/builders/join', { join: true })).data, { joined: true, members: 1 });
+  assert.equal((await b.post('/api/posts', { body: 'circuit tips', space: 'builders' })).status, 201);
+  assert.equal((await b.post('/api/posts', { body: 'x', space: 'made-up' })).status, 400);
+  await b.post('/api/posts', { body: 'hello x layer', space: 'xlayer' });
+  const feed = (await a.get('/api/feed?space=builders')).data.posts;
+  assert.deepEqual(feed.map((p) => [p.body, p.space]), [['circuit tips', 'builders']]);
+  assert.deepEqual((await a.get('/api/feed?scope=communities')).data.posts.map((p) => p.body), ['circuit tips'], 'only communities I joined');
+  const after = (await b.get('/api/spaces')).data.spaces.find((x) => x.slug === 'builders');
+  assert.equal(after.members, 2, 'posting joins the community');
+  assert.equal(after.posts, 1);
+  assert.equal(after.joined, true);
+  assert.equal((await a.post('/api/spaces/builders/join', { join: false })).data.members, 1);
+});

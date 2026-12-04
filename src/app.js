@@ -3,6 +3,7 @@ import {
   isAddress, checksum, parseTapeName, HubChangedError, endpointId, parseEndpointId, TAPESEND_SOURCE,
 } from './social.js';
 import { createWalletSession } from './wallet-session.js';
+import { SPACES, spaceBySlug } from './spaces.js';
 
 // Extra X Layer hub implementations the operator allows after an explicit user warning (see README, "Hub status").
 const ACCEPT_HUBS = typeof KHASI_ACCEPT_HUBS !== 'undefined' ? KHASI_ACCEPT_HUBS : [];
@@ -496,12 +497,15 @@ function tapeCardsIn(root) {
 function socialPostHTML(p, { link = true } = {}) {
   const mine = me && p.author.username.toLowerCase() === me.username.toLowerCase();
   const counts = p.likes || p.replies ? `<div class="post-counts"><span>${p.likes ? `<b class="heart">♥</b> <span class="n-likes">${p.likes}</span>` : '<span class="n-likes"></span>'}</span><button class="textlink" data-open="${p.id}">${p.replies ? `${p.replies} ${p.replies === 1 ? 'reply' : 'replies'}` : ''}</button></div>` : `<div class="post-counts" hidden><span><b class="heart">♥</b> <span class="n-likes"></span></span></div>`;
-  const where = p.community != null ? ` · in <button class="textlink" data-cpu="${p.community}">Processor ${p.community}</button>${p.holder ? ' <b class="badge holder" title="Verified holder of a circuit in this processor">⛓ Holder</b>' : ''}` : '';
+  const sp = p.space ? spaceBySlug(p.space) : null;
+  const where = sp ? ` · in <button class="textlink" data-space="${sp.slug}">${sp.emoji} ${esc(sp.name)}</button>` : p.community != null ? ` · in <button class="textlink" data-cpu="${p.community}">Processor ${p.community}</button>${p.holder ? ' <b class="badge holder" title="Verified holder of a circuit in this processor">⛓ Holder</b>' : ''}` : '';
   return `<article class="post fb" data-post="${p.id}" data-time="${p.createdAt}"><div class="post-top">${authorHTML(p.author, timeAgo(p.createdAt) + ' · 🌐', where)}${mine ? `<button class="more" data-menu="${p.id}" aria-label="Post options">•••</button>` : ''}</div><p class="post-body ${link ? 'clickable' : ''}" ${link ? `data-open="${p.id}"` : ''}>${linkifyTape(p.body)}</p>${tapeNames(p.body).slice(0, 1).map((n) => `<div class="tape-card" data-tapecard="${n}"><span class="muted">Looking up ${esc(n)}.tape on X Layer…</span></div>`).join('')}${p.onchain ? `<a class="onchain-tag" href="${EXPLORER}/tx/${esc(p.onchain.tx)}" target="_blank" rel="noopener">⛓ Also onchain on X Layer from ${esc(p.onchain.from)} ↗</a>` : ''}${counts}<div class="post-actions"><button class="act ${p.liked ? 'on' : ''}" data-like="${p.id}" aria-pressed="${p.liked}">${p.liked ? '♥' : '♡'} Like</button><button class="act" data-open="${p.id}">💬 Comment</button><button class="act" data-share="${p.id}">↗ Share</button></div></article>`;
 }
 function bindPosts(root = document) {
   root.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => navigate('post=' + b.dataset.open); });
   root.querySelectorAll('[data-user]').forEach((b) => { b.onclick = () => navigate('u=' + b.dataset.user); });
+  root.querySelectorAll('[data-space]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); navigate('c=' + b.dataset.space); }; });
+  root.querySelectorAll('[data-join]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); toggleJoin(b); }; });
   root.querySelectorAll('[data-cpu]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); navigate('cpu=' + b.dataset.cpu); }; });
   tapeCardsIn(root);
   root.querySelectorAll('[data-share]').forEach((b) => { b.onclick = () => copy(location.origin + location.pathname + '#post=' + b.dataset.share); });
@@ -528,11 +532,11 @@ function bindPosts(root = document) {
 }
 function confirmDelete(b) { if (b.dataset.sure) return true; b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Delete'; } }, 4000); return false; }
 
-function socialComposer({ id = 'post-form', parentId = null, placeholder, community = null } = {}) {
+function socialComposer({ id = 'post-form', parentId = null, placeholder, community = null, space = null } = {}) {
   const c = me?.tapeout?.circuit;
-  const chain = !parentId && community == null && c ? `<label class="onchain-opt"><input type="checkbox" name="onchain"> ⛓ Also publish onchain from <b>${esc(c.label)}</b><small>Uses your linked wallet and a little OKB gas on X Layer.</small></label>` : '';
-  const ph = placeholder || (parentId ? 'Write a reply…' : community != null ? `Post in Processor ${community}…` : `What’s on your mind, ${me.displayName.split(' ')[0]}?`);
-  return `<form class="card-panel composer ${parentId ? 'reply' : ''}" id="${id}" ${community != null ? `data-community="${community}"` : ''}><div class="composer-row"><span class="avatar" aria-hidden="true">${face(me)}</span><textarea class="mind" name="body" rows="1" maxlength="500" placeholder="${esc(ph)}" required></textarea></div><div class="composer-more">${chain}<div class="composer-foot"><small><span class="count">0</span>/500</small><button class="btn" type="submit">${parentId ? 'Reply' : 'Post'}</button></div></div></form>`;
+  const chain = !parentId && community == null && !space && c ? `<label class="onchain-opt"><input type="checkbox" name="onchain"> ⛓ Also publish onchain from <b>${esc(c.label)}</b><small>Uses your linked wallet and a little OKB gas on X Layer.</small></label>` : '';
+  const ph = placeholder || (parentId ? 'Write a reply…' : community != null ? `Post in Processor ${community}…` : space ? `Write something in ${spaceBySlug(space).name}…` : `What’s on your mind, ${me.displayName.split(' ')[0]}?`);
+  return `<form class="card-panel composer ${parentId ? 'reply' : ''}" id="${id}" ${community != null ? `data-community="${community}"` : ''} ${space ? `data-space-post="${space}"` : ''}><div class="composer-row"><span class="avatar" aria-hidden="true">${face(me)}</span><textarea class="mind" name="body" rows="1" maxlength="500" placeholder="${esc(ph)}" required></textarea></div><div class="composer-more">${chain}<div class="composer-foot"><small><span class="count">0</span>/500</small><button class="btn" type="submit">${parentId ? 'Reply' : 'Post'}</button></div></div></form>`;
 }
 function bindComposer(id, { parentId = null, onPosted }) {
   const form = $('#' + id);
@@ -549,7 +553,7 @@ function bindComposer(id, { parentId = null, onPosted }) {
     if (wantChain && (!address || lower(address) !== lower(me.wallet))) { toast('Connect your linked wallet first to publish onchain.'); walletOptions(); return; }
     btn.disabled = true; btn.textContent = 'Posting…';
     try {
-      const { post } = await api('POST', '/api/posts', { body, parentId, ...(form.dataset.community ? { community: Number(form.dataset.community) } : {}) });
+      const { post } = await api('POST', '/api/posts', { body, parentId, ...(form.dataset.community ? { community: Number(form.dataset.community) } : {}), ...(form.dataset.spacePost ? { space: form.dataset.spacePost } : {}) });
       form.reset(); form.querySelector('.count').textContent = '0';
       onPosted(post);
       if (wantChain) {
@@ -576,7 +580,7 @@ async function homePage(version) {
     $('#quick-login').onsubmit = (e) => doLogin(e, 'quick-status');
     return loadSocialFeed('/api/feed?scope=all', version);
   }
-  app.innerHTML = `${socialComposer()}<div class="people-row" id="people-row"></div><div class="tabs feed-tabs">${[['all', 'For you'], ['following', 'Following'], ['vip', 'VIP ✦']].map(([k, l]) => `<button class="filter ${tab === k ? 'active' : ''}" data-feed="${k}">${l}</button>`).join('')}</div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div>`;
+  app.innerHTML = `${socialComposer()}<div class="people-row" id="people-row"></div><div class="tabs feed-tabs">${[['all', 'For you'], ['following', 'Following'], ['communities', 'Communities'], ['vip', 'VIP ✦']].map(([k, l]) => `<button class="filter ${tab === k ? 'active' : ''}" data-feed="${k}">${l}</button>`).join('')}</div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div>`;
   bind();
   $$('[data-feed]').forEach((b) => { b.onclick = () => { sessionStorage.setItem('khasi-tab', b.dataset.feed); route(); }; });
   bindComposer('post-form', { onPosted: (p) => { if ($('#feed .empty')) $('#feed').innerHTML = ''; $('#feed').insertAdjacentHTML('afterbegin', socialPostHTML(p)); bindPosts($('#feed')); } });
@@ -614,14 +618,18 @@ function leftbarHTML() {
   const t = me.tapeout;
   const item = (view, icon, label, cls = '') => `<button class="lb-item ${cls}" data-view="${view}"><span class="lb-icon">${icon}</span>${label}</button>`;
   return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${face(me)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
-    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread ? ` <b class="badge count">${unread}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
+    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread ? ` <b class="badge count">${unread}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
+    <hr><h4>Communities</h4>${SPACES.map((sp) => `<button class="lb-item" data-space="${sp.slug}"><span class="lb-icon space-mini" style="--h:${sp.hue}">${sp.emoji}</span>${esc(sp.name)}</button>`).join('')}
     <hr><h4>Your TapeOut</h4>${t?.circuit ? `<button class="lb-item" data-tape="${esc(t.circuit.name)}"><span class="lb-icon chip-icon">⛓</span>${esc(t.circuit.label)}</button>` : ''}${t ? item('lounge', '🌙', 'Onchain VIP Lounge') + item('inbox', '📮', 'Circuit inbox') : item('settings', '🔗', 'Link your TapeOut wallet')}
     <p class="lb-foot"><button class="textlink" id="about">About Khasi</button> · <a class="textlink" href="https://github.com/TapeOutProtocol/TapeKit" target="_blank" rel="noopener">Built on TapeKit</a> · X Layer</p>`;
 }
 async function rightbarHTML(version) {
   const users = (await getSuggestions()).filter((u) => !hidden.has(u.username)).slice(0, 4);
   if (version !== routeID) return null;
-  return `<div class="rb-head"><h3>People to follow</h3><button class="textlink" data-view="search">See all</button></div>${users.length ? users.map((u) => `<div class="suggest"><button class="avatar big-ish" data-user="${esc(u.username)}">${face(u)}</button><div><button class="post-name" data-user="${esc(u.username)}">${esc(u.displayName)}</button><small class="handle">${u.tapeout?.circuit ? '⛓ ' + esc(u.tapeout.circuit.label) : '@' + esc(u.username)}${u.tapeout?.vip ? ' · VIP' : ''}</small><div class="suggest-btns"><button class="btn" data-follow="${esc(u.username)}">Follow</button><button class="btn secondary" data-hide="${esc(u.username)}">Remove</button></div></div></div>`).join('') : '<p class="service-note">You’re following everyone. Invite friends to Khasi!</p>'}
+  const spaces = (await loadSpaces().catch(() => [])).filter((x) => !x.joined).slice(0, 3);
+  if (version !== routeID) return null;
+  const spaceBox = spaces.length ? `<div class="rb-head"><h3>Communities for you</h3><button class="textlink" data-view="communities">See all</button></div>${spaces.map((sp) => `<div class="suggest"><button class="lb-icon space-mini big" data-space="${sp.slug}" style="--h:${sp.hue}">${sp.emoji}</button><div><button class="post-name" data-space="${sp.slug}">${esc(sp.name)}</button><small class="handle"><b data-members="${sp.slug}">${sp.members}</b> members</small><div class="suggest-btns one">${joinBtn(sp)}</div></div></div>`).join('')}<hr>` : '';
+  return spaceBox + `<div class="rb-head"><h3>People to follow</h3><button class="textlink" data-view="search">See all</button></div>${users.length ? users.map((u) => `<div class="suggest"><button class="avatar big-ish" data-user="${esc(u.username)}">${face(u)}</button><div><button class="post-name" data-user="${esc(u.username)}">${esc(u.displayName)}</button><small class="handle">${u.tapeout?.circuit ? '⛓ ' + esc(u.tapeout.circuit.label) : '@' + esc(u.username)}${u.tapeout?.vip ? ' · VIP' : ''}</small><div class="suggest-btns"><button class="btn" data-follow="${esc(u.username)}">Follow</button><button class="btn secondary" data-hide="${esc(u.username)}">Remove</button></div></div></div>`).join('') : '<p class="service-note">You’re following everyone. Invite friends to Khasi!</p>'}
     <hr><div class="rb-head"><h3>TapeOut communities</h3><button class="textlink" data-view="explore">Explore</button></div><p class="service-note">Every TapeOut processor on X Layer has a community here. Join the conversation; holders get a ⛓ badge.</p><hr><div class="rb-head"><h3>TapeOut status</h3><button class="textlink" data-view="status">Check</button></div><p class="service-note">Live safety checks of TapeOut’s contracts on X Layer.</p>`;
 }
 // Bring public posts from TapeOut's onchain Square (X Layer) into the For you feed, in time order.
@@ -646,7 +654,7 @@ async function loadSocialFeed(path, version, before) {
     const r = await api('GET', path + (before ? `${path.includes('?') ? '&' : '?'}before=${before}` : ''));
     if (version !== routeID) return;
     const html = r.posts.map((p) => socialPostHTML(p)).join('');
-    if (!before) $('#feed').innerHTML = html || `<div class="empty"><h3>Nothing here yet.</h3><p>${path.includes('following') ? 'Follow people to see their posts here.' : path.includes('vip') ? 'No posts from VIP holders yet.' : 'Be the first to post.'}</p></div>`;
+    if (!before) $('#feed').innerHTML = html || `<div class="empty"><h3>Nothing here yet.</h3><p>${path.includes('following') ? 'Follow people to see their posts here.' : path.includes('scope=communities') ? 'Join a community to see its posts here. <button class="textlink" data-view="communities">Browse communities</button>' : path.includes('vip') ? 'No posts from VIP holders yet.' : 'Be the first to post.'}</p></div>`;
     else $('#feed').insertAdjacentHTML('beforeend', html);
     const last = r.posts[r.posts.length - 1];
     $('#older').innerHTML = r.posts.length >= 30 ? '<button class="btn secondary" id="load-older" style="margin-top:18px">Older posts ↓</button>' : '';
@@ -844,6 +852,43 @@ function onchainTabs(active) {
 
 
 
+
+// ---------- Official communities ----------
+let spacesCache = null;
+async function loadSpaces(fresh = false) {
+  if (!spacesCache || fresh) spacesCache = (await api('GET', '/api/spaces')).spaces;
+  return spacesCache;
+}
+async function toggleJoin(b) {
+  if (!me) return navigate('login');
+  const on = b.dataset.joined !== '1';
+  try {
+    const r = await api('POST', `/api/spaces/${b.dataset.join}/join`, { join: on });
+    b.dataset.joined = r.joined ? '1' : '0'; b.textContent = r.joined ? '✓ Joined' : '+ Join'; b.classList.toggle('secondary', r.joined);
+    const m = document.querySelector(`[data-members="${b.dataset.join}"]`); if (m) m.textContent = r.members;
+    spacesCache = null; toast(r.joined ? 'Joined. Its posts now appear in your Communities feed.' : 'Left the community.');
+  } catch (e) { toast(e.message); }
+}
+const joinBtn = (sp) => `<button class="btn ${sp.joined ? 'secondary' : ''}" data-join="${sp.slug}" data-joined="${sp.joined ? 1 : 0}">${sp.joined ? '✓ Joined' : '+ Join'}</button>`;
+async function communitiesPage(version) {
+  app.innerHTML = `<section class="page"><div class="eyebrow"><span class="small-dot"></span> COMMUNITIES</div><h1>Find your <em>people.</em></h1><p class="page-intro">Official Khasi communities about TapeOut and X Layer. Anyone can join and post. TapeOut holders carry their verified ⛓ badge everywhere.</p><div id="spaces" class="space-grid"><p class="page-intro">Loading communities…</p></div><div class="card-panel more-communities"><div><h3>🧭 485 processor communities</h3><p class="service-note">Every TapeOut processor on X Layer also has its own community, where verified holders get a ⛓ Holder badge.</p></div><button class="btn secondary" data-view="explore">Explore processors →</button></div></section>`;
+  bind();
+  const list = await loadSpaces(true);
+  if (version !== routeID) return;
+  $('#spaces').innerHTML = list.map((sp) => `<article class="space-card" style="--h:${sp.hue}"><button class="space-cover" data-space="${sp.slug}"><span>${sp.emoji}</span></button><div class="space-info"><button class="post-name" data-space="${sp.slug}">${esc(sp.name)}</button><p>${esc(sp.about)}</p><small><b data-members="${sp.slug}">${sp.members}</b> members · ${sp.posts} posts</small><div class="space-actions">${joinBtn(sp)}<button class="btn secondary" data-space="${sp.slug}">Open</button></div></div></article>`).join('');
+  bindPosts($('#spaces')); bind();
+}
+async function spacePage(slug, version) {
+  const base = spaceBySlug(slug);
+  if (!base) throw Object.assign(new Error('There is no such community.'), { status: 404 });
+  const sp = (await loadSpaces(true)).find((x) => x.slug === slug) || { ...base, members: 0, posts: 0, joined: false };
+  if (version !== routeID) return;
+  app.innerHTML = `<section class="page narrow"><div class="space-hero" style="--h:${sp.hue}"><span class="space-emoji">${sp.emoji}</span></div><div class="card-panel space-head"><div><h1>${esc(sp.name)}</h1><p class="service-note">Official Khasi community · <b data-members="${sp.slug}">${sp.members}</b> members · ${sp.posts} posts</p><p class="post-body">${esc(sp.about)}</p></div><div class="space-actions">${joinBtn(sp)}<button class="btn secondary" id="share-space">↗ Share</button></div></div>${me ? socialComposer({ id: 'space-form', space: slug }) : '<div class="info-box"><button class="textlink" data-view="login">Log in</button> or <button class="textlink" data-view="register">create an account</button> to post here.</div>'}<div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
+  bind(); bindPosts(app);
+  $('#share-space').onclick = () => copy(location.origin + location.pathname + '#c=' + slug);
+  bindComposer('space-form', { onPosted: (x) => { if ($('#feed .empty')) $('#feed').innerHTML = ''; $('#feed').insertAdjacentHTML('afterbegin', socialPostHTML(x)); bindPosts($('#feed')); spacesCache = null; } });
+  await loadSocialFeed(`/api/feed?space=${slug}`, version);
+}
 // ---------- Explore TapeOut: processors, communities, circuits, status ----------
 let dirCache = null;
 async function explorePage(version) {
@@ -963,7 +1008,7 @@ async function route() {
   if (!meLoaded) await loadMe();
   if (version !== routeID) return;
   const view = hash.split('=')[0];
-  const section = { square: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
+  const section = { communities: 'communities', c: 'communities', square: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
   $$('nav .nav').forEach((b) => b.classList.toggle('active', b.dataset.view === section || (section === 'me' && b.dataset.view === 'me')));
   layout(view, version);
   try {
@@ -978,6 +1023,8 @@ async function route() {
     else if (hash.startsWith('messages=')) await threadPage(decodeURIComponent(hash.slice(9)), version);
     else if (hash.startsWith('post=')) await postPage(hash.slice(5), version);
     else if (hash.startsWith('u=')) await userPage(decodeURIComponent(hash.slice(2)), version);
+    else if (hash === 'communities') await communitiesPage(version);
+    else if (hash.startsWith('c=')) await spacePage(hash.slice(2), version);
     else if (hash === 'explore') await explorePage(version);
     else if (hash.startsWith('cpu=')) await processorPage(hash.slice(4), version);
     else if (hash === 'status') await statusPage(version);

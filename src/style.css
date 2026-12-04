@@ -330,3 +330,25 @@ footer{display:none}
 .status.good .st-icon{background:rgba(199,255,0,.2);color:var(--lime)}
 .status.warn .st-icon{background:rgba(255,170,60,.2);color:#ffb347}
 .onchain-tabs{flex-wrap:wrap}
+
+/* Official communities */
+.space-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;margin-top:10px}
+.space-card{border:1px solid var(--glass-border);background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-radius:22px;overflow:hidden;display:flex;flex-direction:column}
+.space-cover{height:110px;border:0;width:100%;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,hsl(var(--h) 85% 60% / .75),transparent 60%),linear-gradient(140deg,hsl(var(--h) 70% 45% / .55),rgba(139,92,246,.35));cursor:pointer}
+.space-cover span{font-size:52px;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}
+.space-info{padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px;flex:1}
+.space-info .post-name{font-size:21px}
+.space-info p{color:#c4c7d0;font-size:14px;line-height:1.55;flex:1}
+.space-info small{color:var(--muted)}
+.space-actions{display:flex;gap:10px;flex-wrap:wrap}
+.space-actions .btn{padding:9px 16px;font-size:15px;gap:6px;box-shadow:none}
+.more-communities{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:22px}
+.more-communities h3{font-size:20px;margin-bottom:4px}
+.space-hero{height:170px;border-radius:24px 24px 0 0;display:grid;place-items:center;background:radial-gradient(circle at 25% 20%,hsl(var(--h) 85% 60% / .8),transparent 60%),linear-gradient(140deg,hsl(var(--h) 70% 45% / .6),rgba(139,92,246,.4));border:1px solid var(--glass-border);border-bottom:0}
+.space-emoji{font-size:84px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.5))}
+.space-head{border-radius:0 0 24px 24px!important;display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:16px;flex-wrap:wrap}
+.space-head h1{font-size:36px!important;margin:0!important}
+.space-mini{background:radial-gradient(circle at 30% 25%,hsl(var(--h) 85% 60% / .7),hsl(var(--h) 60% 35% / .5))!important;font-size:18px}
+.space-mini.big{width:56px;height:56px;border-radius:16px;font-size:26px;border:1px solid var(--glass-border);flex:none;cursor:pointer}
+.suggest-btns.one{grid-template-columns:1fr}
+@media(max-width:650px){.space-hero{height:120px}.space-emoji{font-size:60px}.space-head h1{font-size:28px!important}.more-communities{flex-direction:column;align-items:flex-start}}

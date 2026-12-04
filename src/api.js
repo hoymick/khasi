@@ -3,6 +3,7 @@
 import { personalMessageHash, recoverAddress } from './vendor/tapekit/send/module/src/keys.js';
 import { createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
 import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
+import { SPACES, spaceBySlug } from './spaces.js';
 
 export const COOKIE = '__Host-khasi_s';
 export const LIMITS = Object.freeze({ username: [3, 20], password: [8, 200], displayName: 40, bio: 160, post: 500, message: 1000 });
@@ -118,7 +119,7 @@ export function publicUser(u, extra = {}) {
 }
 const selfUser = (u) => publicUser(u, { wallet: u.wallet ? checksum(u.wallet) : null, processors: u.wallet && u.processors ? u.processors.split(',').filter(Boolean).map(Number) : [] });
 
-const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, p.onchain_tx, p.onchain_from, p.community, u.processors,
+const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, p.onchain_tx, p.onchain_from, p.community, p.space, u.processors,
   u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, u.role,
   (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM posts r WHERE r.parent_id = p.id AND r.deleted = 0) AS replies,
@@ -127,7 +128,7 @@ const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, 
 function postOut(r) {
   return {
     id: r.id, parentId: r.parent_id, body: r.deleted ? '' : r.body, deleted: !!r.deleted, createdAt: r.created_at,
-    community: r.community ?? null, holder: r.community != null && !!r.wallet && String(r.processors || '').includes(',' + r.community + ','),
+    community: r.community ?? null, space: r.space || null, holder: r.community != null && !!r.wallet && String(r.processors || '').includes(',' + r.community + ','),
     likes: r.likes, replies: r.replies, liked: !!r.liked,
     onchain: r.onchain_tx ? { tx: r.onchain_tx, from: r.onchain_from } : null,
     author: { username: r.username, displayName: r.display_name, avatar: avatarUrl(r), team: r.role === 'team', tapeout: r.wallet ? { circuits: r.circuits, vip: r.circuits >= VIP_MIN_CIRCUITS, circuit: r.circuit_name ? { name: r.circuit_name, label: r.circuit_label } : null } : null },
@@ -265,6 +266,27 @@ export async function handleApi(request, env) {
       return json({ user: selfUser({ ...me, avatar_at: null }) });
     }
 
+    // ----- official communities -----
+    if (path === '/api/spaces' && method === 'GET') {
+      const [members, posts, mine] = await Promise.all([
+        db.prepare('SELECT slug, COUNT(*) AS n FROM space_members GROUP BY slug').all(),
+        db.prepare('SELECT space AS slug, COUNT(*) AS n FROM posts WHERE space IS NOT NULL AND deleted = 0 AND parent_id IS NULL GROUP BY space').all(),
+        me ? db.prepare('SELECT slug FROM space_members WHERE user_id = ?').bind(me.id).all() : { results: [] },
+      ]);
+      const count = (rows, slug) => (rows.results.find((r) => r.slug === slug) || { n: 0 }).n;
+      const joined = new Set(mine.results.map((r) => r.slug));
+      return json({ spaces: SPACES.map((sp) => ({ ...sp, members: count(members, sp.slug), posts: count(posts, sp.slug), joined: joined.has(sp.slug) })) });
+    }
+    if (seg[0] === 'spaces' && seg[1] && seg[2] === 'join' && method === 'POST') {
+      need();
+      if (!spaceBySlug(seg[1])) fail(404, 'No such community.');
+      const b = await readBody(request);
+      if (b.join === false) await db.prepare('DELETE FROM space_members WHERE slug = ? AND user_id = ?').bind(seg[1], me.id).run();
+      else await db.prepare('INSERT OR IGNORE INTO space_members(slug, user_id, created_at) VALUES(?, ?, ?)').bind(seg[1], me.id, now()).run();
+      const n = await db.prepare('SELECT COUNT(*) AS n FROM space_members WHERE slug = ?').bind(seg[1]).first();
+      return json({ joined: b.join !== false, members: n.n });
+    }
+
     // ----- notifications and suggestions -----
     if (path === '/api/notifications' && method === 'GET') {
       need();
@@ -326,6 +348,17 @@ export async function handleApi(request, env) {
         const r = await db.prepare(`${POST_SELECT} WHERE p.parent_id IS NULL AND p.deleted = 0 AND p.id < ?2 AND (p.user_id = ?1 OR p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ?1)) ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me.id, beforeId(url)).all();
         return json({ posts: r.results.map(postOut) });
       }
+      const space = url.searchParams.get('space');
+      if (space !== null) {
+        if (!spaceBySlug(space)) fail(404, 'No such community.');
+        const r = await db.prepare(`${POST_SELECT} WHERE p.parent_id IS NULL AND p.deleted = 0 AND p.space = ?3 AND p.id < ?2 ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, beforeId(url), space).all();
+        return json({ posts: r.results.map(postOut) });
+      }
+      if (scope === 'communities') {
+        need();
+        const r = await db.prepare(`${POST_SELECT} WHERE p.parent_id IS NULL AND p.deleted = 0 AND p.id < ?2 AND p.space IN (SELECT slug FROM space_members WHERE user_id = ?1) ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me.id, beforeId(url)).all();
+        return json({ posts: r.results.map(postOut) });
+      }
       const community = url.searchParams.get('community');
       if (community !== null) {
         const c = Number(community);
@@ -351,13 +384,19 @@ export async function handleApi(request, env) {
         const parent = Number.isSafeInteger(parentId) ? await db.prepare('SELECT id, deleted FROM posts WHERE id = ?').bind(parentId).first() : null;
         if (!parent || parent.deleted) fail(404, 'That post no longer exists.');
       }
+      let space = null;
+      if (b.space !== undefined && b.space !== null && parentId === null) {
+        if (!spaceBySlug(String(b.space))) fail(400, 'No such community.');
+        space = String(b.space);
+      }
       let community = null;
-      if (b.community !== undefined && b.community !== null && parentId === null) {
+      if (space === null && b.community !== undefined && b.community !== null && parentId === null) {
         community = Number(b.community);
         if (!Number.isSafeInteger(community) || community < 0 || community > 1e9) fail(400, 'Bad community.');
       }
       if (!(await allow(db, 'post:' + me.id, 30, 600))) fail(429, 'You’re posting very fast. Take a short break.');
-      const row = await db.prepare('INSERT INTO posts(user_id, parent_id, body, created_at, community) VALUES(?, ?, ?, ?, ?) RETURNING id').bind(me.id, parentId, body, now(), community).first();
+      const row = await db.prepare('INSERT INTO posts(user_id, parent_id, body, created_at, community, space) VALUES(?, ?, ?, ?, ?, ?) RETURNING id').bind(me.id, parentId, body, now(), community, space).first();
+      if (space) await db.prepare('INSERT OR IGNORE INTO space_members(slug, user_id, created_at) VALUES(?, ?, ?)').bind(space, me.id, now()).run();
       const full = await db.prepare(`${POST_SELECT} WHERE p.id = ?2`).bind(me.id, row.id).first();
       return json({ post: postOut(full) }, 201);
     }

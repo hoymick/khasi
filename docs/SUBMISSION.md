@@ -6,6 +6,8 @@ Repository: https://github.com/hoymick/khasi (private; grant judges access if re
 ## Product and users
 Khasi is a free social app, laid out like Facebook. Anyone can sign up with a username and password, then post, reply, like, follow people, send direct messages, upload a profile photo and get notifications. No wallet or money is needed.
 
+Six official communities about TapeOut and X Layer are built in: 🛠 TapeOut Builders, ⚡ X Layer Hub, 🌐 .tape Sites, 💎 Circuit Collectors, 🧩 DeWEB & TapeSend Devs and 👋 New to TapeOut. Anyone can join and post. Joined communities get their own feed tab.
+
 Most TapeOut features work for everyone, without owning anything:
 - **.tape names come alive in posts.** Mention a circuit such as `5.2.12.tape` or `#5@2.12` and Khasi shows a live card with its owner, its processor and whether its onchain website and inbox are open.
 - **Explore TapeOut.** A directory of all 485 processors on X Layer with their names. Each processor has a Khasi **community** that anyone can join and post in, plus a grid of its circuits, their owners and their status.
@@ -34,7 +36,7 @@ Target users are TapeOut builders and collectors, plus the people who follow the
 Free for everyone. Proposed paid features: official, moderated processor communities for TapeOut projects, analytics for collection owners, and promoted posts. No billing exists, and no revenue is claimed.
 
 ## Development and verification
-- **Tests:** 46 automated tests pass. They cover TapeKit's TAP-10 vectors; accounts, hashing, sessions, rate limits and cross-origin rejection; posts, likes, replies, follows, DMs and notifications; photo type checks; the dev badge; communities and the holder badge; the signed wallet link; and onchain-post verification against forged receipts. 4 live read-only mainnet tests also pass.
+- **Tests:** 47 automated tests pass. They cover TapeKit's TAP-10 vectors; accounts, hashing, sessions, rate limits and cross-origin rejection; posts, likes, replies, follows, DMs and notifications; photo type checks; the dev badge; communities and the holder badge; the signed wallet link; and onchain-post verification against forged receipts. 4 live read-only mainnet tests also pass.
 - **Mainnet reads:** the directory (485 processors), circuit scans, .tape cards and the status page were checked against X Layer mainnet.
 - **Hub simulation:** a post built by Khasi was simulated against the live hub without signing. It succeeds from the real holder of `#1@2.0` and reverts with `NotHolder` from anyone else.
 - **Live site:** every account flow was tested in a browser on the live site, and the test accounts were deleted afterwards.
