@@ -721,6 +721,53 @@ async function messagesPage(version) {
   $('#convos').innerHTML = r.conversations.length ? `<div class="row-list">${r.conversations.map((c) => rowHTML(c.user, `${c.last.mine ? '<span class="row-you">You:</span> ' : ''}${esc(c.last.body.slice(0, 140))}`, { time: timeAgo(c.last.createdAt), unread: c.unread, data: `data-chat="${esc(c.user.username)}"` })).join('')}</div>` : '<div class="empty"><h3>No messages yet.</h3><p>Open someone’s profile and tap Message.</p></div>';
   $$('[data-chat]').forEach((b) => { b.onclick = () => navigate('messages=' + b.dataset.chat); });
 }
+// ---------- chat: text, photos and X Layer payments ----------
+async function chatImage(file) {
+  // Shrinks a photo to at most 1600px on its long side so it uploads quickly (the server takes up to 700 KB).
+  if (file.size > 25 * 1024 * 1024) throw Error('That file is too large.');
+  const bmp = await createImageBitmap(file).catch(() => { throw Error('That file is not a photo Khasi can read.'); });
+  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  const encode = (type, q) => new Promise((r) => canvas.toBlob(r, type, q));
+  for (const q of [0.85, 0.75, 0.6, 0.45]) {
+    let blob = await encode('image/webp', q);
+    if (!blob || blob.type !== 'image/webp') blob = await encode('image/jpeg', q);
+    if (blob && blob.size <= 690 * 1024) return blob;
+  }
+  throw Error('That photo is too detailed to send. Try a smaller one.');
+}
+function parseUnits(text, decimals) {
+  const t = String(text).trim();
+  if (!/^\d+(\.\d+)?$/.test(t)) throw Error('Enter an amount like 5 or 0.25.');
+  const [w, f = ''] = t.split('.');
+  if (f.length > decimals) throw Error(`That token has only ${decimals} decimal places.`);
+  const v = BigInt(w) * 10n ** BigInt(decimals) + BigInt((f + '0'.repeat(decimals)).slice(0, decimals) || '0');
+  if (v <= 0n) throw Error('Enter an amount above zero.');
+  return v;
+}
+const word32 = (v) => BigInt(v).toString(16).padStart(64, '0');
+async function xlayerCall(method, params) {
+  for (const url of ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com']) {
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+      const j = await r.json();
+      if (j.error) { const e = Error(j.error.message || 'reverted'); e.rpc = true; throw e; }
+      return j.result;
+    } catch (e) { if (e.rpc) throw e; }
+  }
+  throw Error('X Layer is not answering right now. Try again in a moment.');
+}
+function chatBubble(m, other) {
+  const time = `<small>${esc(timeAgo(m.createdAt))}</small>`;
+  if (m.kind === 'image') return `<div class="bubble photo ${m.mine ? 'mine' : ''}"><button class="photo-open" data-photo="${esc(m.image)}" aria-label="Open photo"><img src="${esc(m.image)}" alt="Photo" loading="lazy"></button>${m.body ? `<p>${linkifyTape(m.body)}</p>` : ''}${time}</div>`;
+  if (m.kind === 'payment' && m.payment) {
+    const p = m.payment;
+    return `<div class="bubble pay ${m.mine ? 'mine' : ''}"><div class="pay-top"><span class="pay-icon">💸</span><span>${m.mine ? `You sent @${esc(other.username)}` : `@${esc(other.username)} sent you`}</span></div><div class="pay-amount">${esc(p.display)} <span>${esc(p.symbol)}</span></div>${m.body ? `<p>${esc(m.body)}</p>` : ''}<a class="pay-proof" href="${EXPLORER}/tx/${esc(p.tx)}" target="_blank" rel="noopener">✓ Verified on X Layer ↗</a>${time}</div>`;
+  }
+  return `<div class="bubble ${m.mine ? 'mine' : ''}"><p>${linkifyTape(m.body)}</p>${time}</div>`;
+}
 async function threadPage(username, version) {
   if (!me) return authPage('login', version, 'messages=' + username);
   app.innerHTML = '<section class="page"><p class="page-intro">Opening chat…</p></section>';
@@ -728,24 +775,99 @@ async function threadPage(username, version) {
   if (version !== routeID) return;
   const other = r.user;
   let lastId = 0;
-  const bubble = (m) => `<div class="bubble ${m.mine ? 'mine' : ''}"><p>${esc(m.body)}</p><small>${esc(timeAgo(m.createdAt))}</small></div>`;
-  app.innerHTML = `<section class="page narrow"><button class="textbtn" data-view="messages">← Messages</button><div class="form-panel chat-head">${authorHTML(other)}</div><div id="thread" class="thread"></div><form class="form-panel composer" id="dm-form"><div class="composer-row"><textarea name="body" maxlength="1000" placeholder="Message @${esc(other.username)}…" required></textarea></div><div class="composer-foot"><small>Private between you two on Khasi (not onchain).</small><button class="btn" type="submit">Send ↗</button></div></form></section>`;
+  app.innerHTML = `<section class="page narrow chat-page"><button class="textbtn" data-view="messages">← Messages</button><div class="form-panel chat-head">${authorHTML(other)}</div><div id="thread" class="thread"></div>
+    <form class="form-panel composer" id="dm-form"><div class="composer-row"><textarea name="body" maxlength="1000" rows="1" placeholder="Message @${esc(other.username)}…"></textarea></div>
+    <div class="composer-foot"><div class="composer-tools"><label class="tool" title="Send a photo" aria-label="Send a photo">📷<input type="file" id="dm-photo" accept="image/jpeg,image/png,image/webp" hidden></label><button type="button" class="tool" id="dm-pay" title="Send OKB or stablecoins on X Layer">💸 Pay</button></div><button class="btn" type="submit">Send ↗</button></div>
+    <small class="composer-note">Messages and photos are private between you two on Khasi. Payments go wallet to wallet on X Layer.</small></form></section>`;
   bind(); bindPosts(app);
-  const add = (list) => { if (!list.length) return; $('#thread').insertAdjacentHTML('beforeend', list.map(bubble).join('')); lastId = list[list.length - 1].id; $('#thread').scrollTop = $('#thread').scrollHeight; };
+  const thread = $('#thread');
+  const bindThread = () => {
+    thread.querySelectorAll('[data-photo]').forEach((b) => { b.onclick = () => modal(`<img class="photo-full" src="${esc(b.dataset.photo)}" alt="Photo">`); });
+    bind();
+  };
+  const add = (list) => {
+    if (!list.length) return;
+    if ($('#no-msgs')) $('#no-msgs').remove();
+    thread.insertAdjacentHTML('beforeend', list.map((m) => chatBubble(m, other)).join(''));
+    lastId = list[list.length - 1].id;
+    bindThread();
+    const down = () => { thread.scrollTop = thread.scrollHeight; };
+    down(); thread.querySelectorAll('img').forEach((i) => { if (!i.complete) i.addEventListener('load', down, { once: true }); });
+  };
   add(r.messages);
-  if (!r.messages.length) $('#thread').innerHTML = '<p class="page-intro" id="no-msgs">Say hi 👋</p>';
+  if (!r.messages.length) thread.innerHTML = '<p class="page-intro" id="no-msgs">Say hi 👋</p>';
   const form = $('#dm-form');
-  form.elements.body.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
+  const box = form.elements.body;
+  box.oninput = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 160) + 'px'; };
+  box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const body = form.elements.body.value;
-    try { const { message } = await api('POST', `/api/messages/${encodeURIComponent(other.username)}`, { body }); form.reset(); if ($('#no-msgs')) $('#no-msgs').remove(); add([message]); } catch (err) { toast(err.message); }
+    const body = box.value;
+    if (!body.trim()) return;
+    try { const { message } = await api('POST', `/api/messages/${encodeURIComponent(other.username)}`, { body }); box.value = ''; box.oninput(); add([message]); } catch (err) { toast(err.message); }
   };
+  $('#dm-photo').onchange = async (e) => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      toast('Sending your photo…');
+      const blob = await chatImage(file);
+      const caption = box.value.trim();
+      const res = await fetch(`/api/messages/${encodeURIComponent(other.username)}/photo${caption ? '?caption=' + encodeURIComponent(caption) : ''}`, { method: 'POST', headers: { 'content-type': blob.type }, body: blob, credentials: 'same-origin' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Error(data.error || 'The photo could not be sent.');
+      box.value = ''; box.oninput(); add([data.message]);
+    } catch (err) { toast(err.message || 'The photo could not be sent.'); }
+  };
+  $('#dm-pay').onclick = () => payDialog(other, r, (m) => add([m]));
   clearInterval(pollTimer);
   pollTimer = setInterval(async () => {
     if (version !== routeID) return clearInterval(pollTimer);
-    try { const n = await api('GET', `/api/messages/${encodeURIComponent(other.username)}?after=${lastId}`); if (version === routeID) { if ($('#no-msgs') && n.messages.length) $('#no-msgs').remove(); add(n.messages); } } catch { /* retry next tick */ }
+    try { const n = await api('GET', `/api/messages/${encodeURIComponent(other.username)}?after=${lastId}`); if (version === routeID) add(n.messages); } catch { /* retry next tick */ }
   }, 6000);
+}
+function payDialog(other, info, done) {
+  if (!info.payTo) { modal(`<div class="eyebrow">PAY ON X LAYER</div><h2>@${esc(other.username)} can’t receive yet.</h2><p>Payments go straight to a wallet that person has proved is theirs. @${esc(other.username)} hasn’t linked one. Ask them to open Settings and link their wallet.</p>`); return; }
+  if (!me.wallet) { modal(`<div class="eyebrow">PAY ON X LAYER</div><h2>Link your wallet first.</h2><p>Payments are sent from your own wallet, and Khasi shows them in the chat only after checking X Layer. Link the wallet you’ll pay from in Settings.</p><button class="btn fullwidth" data-view="settings">Open Settings ↗</button>`); bind(); return; }
+  const tokens = info.tokens || [];
+  modal(`<div class="eyebrow">PAY ON X LAYER</div><h2>Send to @${esc(other.username)}</h2>
+    <p>To their linked wallet <span class="break mono">${esc(info.payTo)}</span>. It goes straight from your wallet to theirs: Khasi never holds the money. Payments on a blockchain can’t be undone.</p>
+    <form id="pay-form"><div class="fields"><label class="field">Token<select name="token">${tokens.map((t, i) => `<option value="${i}">${esc(t.symbol)}</option>`).join('')}</select></label><label class="field">Amount<input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label><label class="field full">Note (optional)<input name="note" maxlength="280" placeholder="What’s it for?"></label></div>
+    <p id="pay-status" class="service-note" role="status"></p><button class="btn fullwidth" id="pay-go">Review in your wallet ↗</button></form>`);
+  const f = $('#pay-form'), status = (t) => { $('#pay-status').textContent = t; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#pay-go');
+    const token = tokens[Number(f.elements.token.value)];
+    btn.disabled = true;
+    try {
+      const amount = parseUnits(f.elements.amount.value, token.decimals);
+      if (!address) { status('Connect your wallet, then press the button again.'); walletOptions(); return; }
+      if (lower(address) !== lower(me.wallet)) throw Error(`Your wallet is on ${short(address)}, but your linked wallet is ${short(me.wallet)}. Switch accounts in your wallet.`);
+      status('Switching to X Layer…');
+      await chainOK();
+      const tx = token.address ? { from: address, to: token.address, data: '0xa9059cbb' + word32(info.payTo) + word32(amount) } : { from: address, to: info.payTo, value: '0x' + amount.toString(16) };
+      status('Checking your balance…');
+      try { await xlayerCall('eth_call', [tx, 'latest']); }
+      catch { throw Error(`X Layer says this would fail. Check that you have ${f.elements.amount.value} ${token.symbol} plus a little OKB for gas.`); }
+      status('Confirm the payment in your wallet…');
+      const hash = await injected.request({ method: 'eth_sendTransaction', params: [tx] });
+      status('Sent. Waiting for X Layer to confirm…');
+      let receipt = null;
+      for (let i = 0; i < 90 && !receipt; i++) { await new Promise((res) => setTimeout(res, 2000)); receipt = await khasi.receipt(hash); }
+      if (!receipt) throw Error(`Still confirming. Your transaction is ${hash}.`);
+      if (receipt.status !== '0x1') throw Error('The payment failed on X Layer. No money moved except gas.');
+      status('Confirmed. Adding it to the chat…');
+      let message = null;
+      for (let i = 0; i < 10 && !message; i++) {
+        try { message = (await api('POST', `/api/messages/${encodeURIComponent(other.username)}/payment`, { tx: hash, note: f.elements.note.value })).message; }
+        catch (err) { if (err.status !== 409 || /already/.test(err.message)) throw err; await new Promise((res) => setTimeout(res, 3000)); }
+      }
+      if (!message) throw Error(`Your payment went through (${hash}), but Khasi couldn’t show it in the chat yet. Reload in a minute.`);
+      dialog.close(); done(message); toast(`Sent ${message.payment.display} ${message.payment.symbol} to @${other.username}.`);
+    } catch (err) { status(errorText(err)); }
+    finally { if (btn.isConnected) btn.disabled = false; }
+  };
 }
 
 async function doLogin(e, statusId) {

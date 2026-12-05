@@ -133,6 +133,16 @@ export class HubChangedError extends Error {
 // browser POSTs from most origins, so Khasi reads from the two independent operators directly.
 export const XLAYER_NODES = Object.freeze(['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com', 'https://xlayer.drpc.org']);
 
+
+// Tokens Khasi chat can send on X Layer. OKB is native; the rest are ERC-20 (addresses checked on chain 196).
+export const PAY_TOKENS = Object.freeze([
+  { symbol: 'OKB', address: null, decimals: 18 },
+  { symbol: 'USD₮0', address: '0x779ded0c9e1022225f8e0630b35a9b54be713736', decimals: 6 },
+  { symbol: 'USDT', address: '0x1e4a5963abfd975d8c9021ce480b42188849d41d', decimals: 6 },
+  { symbol: 'USDC', address: '0x74b7f16337b8972027f6196a17a631ac6de26d22', decimals: 6 },
+]);
+const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+
 export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = [], membershipCircuit = null } = {}) {
   const extraHubs = acceptHubs.map(lower);
   const rule = readMembershipCircuit(membershipCircuit);
@@ -345,6 +355,37 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
     return null;
   }
 
+  /**
+   * Checks that a transaction is a confirmed X Layer payment from one wallet to another, in OKB or one
+   * of PAY_TOKENS, sent as a plain transfer. Every field comes from nodes that agree. Returns
+   * { symbol, decimals, amount (base units, string), block } or throws a message for the sender.
+   */
+  async function verifyPayment(hash, from, to) {
+    if (!/^0x[0-9a-fA-F]{64}$/.test(hash || '')) throw new Error('Bad transaction hash.');
+    const [tx, rc] = await rpc.many([{ method: 'eth_getTransactionByHash', params: [hash] }, { method: 'eth_getTransactionReceipt', params: [hash] }]);
+    if (!tx?.ok || !rc?.ok || !tx.raw || !rc.raw) { const e = new Error('X Layer has not confirmed that payment yet.'); e.pending = true; throw e; }
+    const t = tx.raw, r = rc.raw;
+    if (t.chainId && Number(t.chainId) !== CHAIN_ID) throw new Error('That transaction is not on X Layer.');
+    if (r.status !== '0x1') throw new Error('That payment failed on X Layer.');
+    if (lower(t.from) !== lower(from)) throw new Error('That payment was not sent from your linked wallet.');
+    const block = Number(r.blockNumber);
+    if (lower(t.to) === lower(to)) {
+      const amount = BigInt(t.value || '0x0');
+      if (amount <= 0n) throw new Error('That transaction sent no OKB.');
+      return { symbol: 'OKB', decimals: 18, amount: amount.toString(), block };
+    }
+    const token = PAY_TOKENS.find((k) => k.address && k.address === lower(t.to));
+    if (!token) throw new Error('That transaction is not a transfer Khasi supports.');
+    let amount = 0n;
+    for (const log of r.logs || []) {
+      if (lower(log.address) !== token.address || lower(log.topics?.[0]) !== TRANSFER_TOPIC || log.topics.length !== 3) continue;
+      if (lower('0x' + log.topics[1].slice(-40)) !== lower(from) || lower('0x' + log.topics[2].slice(-40)) !== lower(to)) continue;
+      amount += BigInt(log.data);
+    }
+    if (amount <= 0n) throw new Error(`That transaction sent no ${token.symbol} to this person.`);
+    return { symbol: token.symbol, decimals: token.decimals, amount: amount.toString(), block };
+  }
+
   async function trustStatus() {
     const block = await rpc.pinBlock();
     const [factory, hub] = await Promise.all([chain.factoryStatus(block), chain.hubStatus(block)]);
@@ -416,7 +457,7 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
 
   const hubAllowance = (hub) => (hub && hub.expectedImplementation ? 'accepted' : hub && extraHubs.includes(lower(hub.implementation)) ? 'needs-ack' : 'blocked');
 
-  return { membershipCircuit: rule, chain, rpc, hubAllowance, site, processorDirectory, processorCircuits, statusSnapshot, membership, findCircuits, resolve, identify, loadMailbox, loadSent, prepareSend, directTarget, receipt, trustStatus };
+  return { verifyPayment, membershipCircuit: rule, chain, rpc, hubAllowance, site, processorDirectory, processorCircuits, statusSnapshot, membership, findCircuits, resolve, identify, loadMailbox, loadSent, prepareSend, directTarget, receipt, trustStatus };
 }
 
 export { endpointId, parseEndpointId, bytesToHex, hexToBytes };

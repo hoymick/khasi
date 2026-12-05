@@ -2,7 +2,7 @@
 // Passwords: PBKDF2-SHA256 with a per-user salt. Sessions: random tokens, only their SHA-256 is stored.
 import { personalMessageHash, recoverAddress } from './vendor/tapekit/send/module/src/keys.js';
 import { membershipRule } from './membership.js';
-import { createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
+import { PAY_TOKENS, createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
 import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
 import { SPACES, spaceBySlug } from './spaces.js';
 
@@ -65,6 +65,7 @@ function cookieValue(request, name) {
   return null;
 }
 export const AVATAR_MAX_BYTES = 300 * 1024;
+export const CHAT_IMAGE_MAX_BYTES = 700 * 1024;
 async function readBytes(request, max) {
   if (Number(request.headers.get('content-length') || 0) > max) fail(413, 'That picture is too large.');
   const buf = await request.arrayBuffer();
@@ -441,12 +442,58 @@ export async function handleApi(request, env) {
     if (path === '/api/messages' && method === 'GET') {
       need();
       const r = await db.prepare(
-        `SELECT u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, u.role, m.body, m.created_at, m.sender_id,
+        `SELECT u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, u.role, m.body, m.kind, m.meta, m.created_at, m.sender_id,
            (SELECT COUNT(*) FROM messages x WHERE x.sender_id = u.id AND x.recipient_id = ?1 AND x.read_at IS NULL) AS unread
          FROM (SELECT CASE WHEN sender_id = ?1 THEN recipient_id ELSE sender_id END AS other, MAX(id) AS last FROM messages WHERE sender_id = ?1 OR recipient_id = ?1 GROUP BY other) c
          JOIN messages m ON m.id = c.last JOIN users u ON u.id = c.other ORDER BY c.last DESC LIMIT 100`,
       ).bind(me.id).all();
-      return json({ conversations: r.results.map((c) => ({ user: publicUser({ username: c.username, display_name: c.display_name, bio: '', created_at: 0, wallet: c.wallet, circuits: c.circuits, circuit_name: c.circuit_name, circuit_label: c.circuit_label, avatar_at: c.avatar_at, role: c.role }), last: { body: c.body, createdAt: c.created_at, mine: c.sender_id === me.id }, unread: c.unread })) });
+      return json({ conversations: r.results.map((c) => ({ user: publicUser({ username: c.username, display_name: c.display_name, bio: '', created_at: 0, wallet: c.wallet, circuits: c.circuits, circuit_name: c.circuit_name, circuit_label: c.circuit_label, avatar_at: c.avatar_at, role: c.role }), last: { body: messagePreview(c), createdAt: c.created_at, mine: c.sender_id === me.id }, unread: c.unread })) });
+    }
+    if (seg[0] === 'chat-images' && seg[1] && method === 'GET') {
+      need();
+      const img = await db.prepare('SELECT i.mime, i.data FROM message_images i JOIN messages m ON m.id = i.message_id WHERE i.message_id = ? AND (m.sender_id = ?2 OR m.recipient_id = ?2)').bind(Number(seg[1]) || 0, me.id).first();
+      if (!img) fail(404, 'No such photo.');
+      const bin = atob(img.data), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Response(bytes, { headers: { 'Content-Type': img.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" } });
+    }
+    if (seg[0] === 'messages' && seg[1] && seg[2] === 'photo' && method === 'POST') {
+      need();
+      const other = await userByName(db, seg[1]);
+      if (!other) fail(404, 'No such user.');
+      if (other.id === me.id) fail(400, 'You can’t message yourself.');
+      if (!(await allow(db, 'dmphoto:' + me.id, 30, 3600))) fail(429, 'You’ve sent a lot of photos. Try again later.');
+      const bytes = new Uint8Array(await readBytes(request, CHAT_IMAGE_MAX_BYTES));
+      const mime = imageType(bytes);
+      if (!mime) fail(415, 'Send a JPEG, PNG or WebP photo.');
+      const caption = cleanText(url.searchParams.get('caption') || '', LIMITS.message, { field: 'Caption' }) || '';
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, created_at) VALUES(?, ?, ?, 'image', ?) RETURNING id, created_at").bind(me.id, other.id, caption, now()).first();
+      await db.prepare('INSERT INTO message_images(message_id, mime, data) VALUES(?, ?, ?)').bind(row.id, mime, btoa(bin)).run();
+      return json({ message: messageOut({ id: row.id, sender_id: me.id, body: caption, kind: 'image', created_at: row.created_at }, me.id) }, 201);
+    }
+    if (seg[0] === 'messages' && seg[1] && seg[2] === 'payment' && method === 'POST') {
+      need();
+      const other = await userByName(db, seg[1]);
+      if (!other) fail(404, 'No such user.');
+      if (other.id === me.id) fail(400, 'You can’t pay yourself.');
+      if (!me.wallet) fail(400, 'Link your wallet in Settings first.');
+      if (!other.wallet) fail(400, `@${other.username} hasn’t linked a wallet yet.`);
+      const b = await readBody(request);
+      const note = cleanText(b.note || '', 280, { field: 'Note' }) || '';
+      const tx = lower(String(b.tx || ''));
+      if (!(await allow(db, 'dmpay:' + me.id, 60, 3600))) fail(429, 'Too many payment checks. Try again later.');
+      const seen = await db.prepare('SELECT id FROM messages WHERE pay_tx = ?').bind(tx).first();
+      if (seen) fail(409, 'That payment is already in a chat.');
+      let pay;
+      try { pay = await tapeout(env).verifyPayment(tx, me.wallet, other.wallet); }
+      catch (e) { fail(e.pending ? 409 : 400, e.message); }
+      const meta = JSON.stringify({ symbol: pay.symbol, decimals: pay.decimals, amount: pay.amount, tx, to: checksum(other.wallet), block: pay.block });
+      let row;
+      try { row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, meta, pay_tx, created_at) VALUES(?, ?, ?, 'payment', ?, ?, ?) RETURNING id, created_at").bind(me.id, other.id, note, meta, tx, now()).first(); }
+      catch { fail(409, 'That payment is already in a chat.'); }
+      return json({ message: messageOut({ id: row.id, sender_id: me.id, body: note, kind: 'payment', meta, created_at: row.created_at }, me.id) }, 201);
     }
     if (seg[0] === 'messages' && seg[1]) {
       need();
@@ -454,9 +501,9 @@ export async function handleApi(request, env) {
       if (!other) fail(404, 'No such user.');
       if (method === 'GET') {
         const after = Number(url.searchParams.get('after')) || 0;
-        const r = await db.prepare('SELECT id, sender_id, body, created_at FROM messages WHERE ((sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)) AND id > ?3 ORDER BY id DESC LIMIT 200').bind(me.id, other.id, after).all();
+        const r = await db.prepare('SELECT id, sender_id, body, kind, meta, created_at FROM messages WHERE ((sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)) AND id > ?3 ORDER BY id DESC LIMIT 200').bind(me.id, other.id, after).all();
         await db.prepare('UPDATE messages SET read_at = ? WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL').bind(now(), other.id, me.id).run();
-        return json({ user: publicUser(other), messages: r.results.reverse().map((m) => ({ id: m.id, body: m.body, createdAt: m.created_at, mine: m.sender_id === me.id })) });
+        return json({ user: publicUser(other), messages: r.results.reverse().map((m) => messageOut(m, me.id)), tokens: PAY_TOKENS, payTo: other.wallet ? checksum(other.wallet) : null, canPay: !!me.wallet });
       }
       if (method === 'POST') {
         if (other.id === me.id) fail(400, 'You can’t message yourself.');
@@ -465,7 +512,7 @@ export async function handleApi(request, env) {
         if (!body) fail(400, 'Write a message first.');
         if (!(await allow(db, 'dm:' + me.id, 60, 600))) fail(429, 'You’re sending messages very fast. Take a short break.');
         const row = await db.prepare('INSERT INTO messages(sender_id, recipient_id, body, created_at) VALUES(?, ?, ?, ?) RETURNING id, created_at').bind(me.id, other.id, body, now()).first();
-        return json({ message: { id: row.id, body, createdAt: row.created_at, mine: true } }, 201);
+        return json({ message: { id: row.id, kind: 'text', body, createdAt: row.created_at, mine: true } }, 201);
       }
     }
 
@@ -542,6 +589,25 @@ const tapeout = (env) => env.khasi || (defaultTapeout = defaultTapeout || create
  * Check that `tx` is a successful X Layer transaction whose hub Sent log carries this exact post,
  * sent to the Square from the container of the user's chosen circuit by the user's linked wallet.
  */
+
+// ----- direct message shapes -----
+function formatUnits(raw, decimals) {
+  const v = BigInt(raw), base = 10n ** BigInt(decimals);
+  const whole = v / base, frac = (v % base).toString().padStart(decimals, '0').replace(/0+$/, '').slice(0, 6);
+  return whole.toString() + (frac ? '.' + frac : '');
+}
+function messageOut(m, meId) {
+  const out = { id: m.id, kind: m.kind || 'text', body: m.body, createdAt: m.created_at, mine: m.sender_id === meId };
+  if (out.kind === 'image') out.image = `/api/chat-images/${m.id}`;
+  if (out.kind === 'payment' && m.meta) { const p = JSON.parse(m.meta); out.payment = { ...p, display: formatUnits(p.amount, p.decimals) }; }
+  return out;
+}
+function messagePreview(m) {
+  if (m.kind === 'image') return '📷 Photo' + (m.body ? ' · ' + m.body : '');
+  if (m.kind === 'payment' && m.meta) { const p = JSON.parse(m.meta); return `💸 ${formatUnits(p.amount, p.decimals)} ${p.symbol}` + (m.body ? ' · ' + m.body : ''); }
+  return m.body;
+}
+
 async function verifyOnchainCopy(env, me, body, tx) {
   if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) fail(400, 'Bad transaction hash.');
   if (!me.wallet || !me.circuit_name) fail(400, 'Link a wallet and choose your circuit first.');

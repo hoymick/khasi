@@ -330,3 +330,48 @@ test('official communities: list, join, post, feeds', async () => {
   assert.equal(after.joined, true);
   assert.equal((await a.post('/api/spaces/builders/join', { join: false })).data.members, 1);
 });
+
+test('photos in direct messages: only the two people in the chat can open them', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), c = client(env);
+  for (const [x, n] of [[a, 'amy'], [b, 'bob'], [c, 'cyd']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+  const send = (bytes, cookie, to = 'bob', q = '') => handleApi(new Request(ORIGIN + `/api/messages/${to}/photo${q}`, { method: 'POST', headers: { Origin: ORIGIN, Cookie: `${COOKIE}=${cookie}`, 'content-type': 'image/png' }, body: bytes }), env);
+  assert.equal((await send(new TextEncoder().encode('<svg onload=alert(1)>'), a.cookie)).status, 415);
+  const r = await send(png, a.cookie, 'bob', '?caption=look');
+  assert.equal(r.status, 201);
+  const m = (await r.json()).message;
+  assert.equal(m.kind, 'image'); assert.equal(m.body, 'look'); assert.match(m.image, /^\/api\/chat-images\/\d+$/);
+  const open = (cookie) => handleApi(new Request(ORIGIN + m.image, { headers: { Cookie: `${COOKIE}=${cookie}` } }), env);
+  const got = await open(b.cookie);
+  assert.equal(got.status, 200); assert.equal(got.headers.get('content-type'), 'image/png');
+  assert.deepEqual(new Uint8Array(await got.arrayBuffer()), png);
+  assert.equal((await open(a.cookie)).status, 200);
+  assert.equal((await open(c.cookie)).status, 404, 'a third user cannot open the photo');
+  assert.equal((await b.get('/api/messages')).data.conversations[0].last.body, '📷 Photo · look');
+  assert.equal((await b.get('/api/messages/amy')).data.messages[0].image, m.image);
+});
+
+test('payments in direct messages are verified on X Layer and shared once', async () => {
+  const W = { amy: '0x' + 'a'.repeat(40), bob: '0x' + 'b'.repeat(40) };
+  const TX = '0x' + '1'.repeat(64);
+  const calls = [];
+  const khasi = { verifyPayment: async (hash, from, to) => { calls.push([hash, from, to]); if (hash === TX) return { symbol: 'USD₮0', decimals: 6, amount: '2500000', block: 99 }; const e = new Error('X Layer has not confirmed that payment yet.'); e.pending = true; throw e; } };
+  const env = envWith(khasi);
+  const a = client(env), b = client(env), c = client(env);
+  for (const [x, n] of [[a, 'amy'], [b, 'bob'], [c, 'cyd']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  assert.equal((await a.post('/api/messages/bob/payment', { tx: TX })).status, 400, 'sender needs a linked wallet');
+  await env.DB.prepare('UPDATE users SET wallet = ? WHERE username = ?').bind(W.amy, 'amy').run();
+  assert.match((await a.post('/api/messages/bob/payment', { tx: TX })).data.error, /hasn’t linked a wallet/);
+  await env.DB.prepare('UPDATE users SET wallet = ? WHERE username = ?').bind(W.bob, 'bob').run();
+  assert.equal((await a.get('/api/messages/bob')).data.payTo.toLowerCase(), W.bob);
+  assert.equal((await a.post('/api/messages/bob/payment', { tx: '0x' + '2'.repeat(64) })).status, 409, 'not confirmed yet');
+  const ok = await a.post('/api/messages/bob/payment', { tx: TX, note: 'for lunch' });
+  assert.equal(ok.status, 201);
+  assert.deepEqual(calls.at(-1), [TX, W.amy, W.bob], 'checked from the sender’s wallet to the recipient’s');
+  assert.equal(ok.data.message.payment.display, '2.5'); assert.equal(ok.data.message.payment.symbol, 'USD₮0'); assert.equal(ok.data.message.body, 'for lunch');
+  assert.equal((await a.post('/api/messages/bob/payment', { tx: TX })).status, 409, 'the same payment cannot be posted twice');
+  const thread = await b.get('/api/messages/amy');
+  assert.equal(thread.data.messages[0].kind, 'payment'); assert.equal(thread.data.messages[0].mine, false);
+  assert.equal((await b.get('/api/messages')).data.conversations[0].last.body, '💸 2.5 USD₮0 · for lunch');
+});

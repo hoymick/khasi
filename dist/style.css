@@ -369,3 +369,26 @@ footer{display:none}
 .row-go{color:var(--muted);font-size:22px;line-height:1;flex:none}
 .row-item .badge.count{position:static;flex:none}
 #convos{margin-top:22px}
+.chat-page .thread{max-height:62vh;padding:6px 2px}
+.composer-tools{display:flex;gap:8px;align-items:center}
+.tool{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:var(--white);font-size:14px;font-weight:650;cursor:pointer;transition:background .2s,border-color .2s}
+.tool:hover{background:rgba(255,255,255,.12);border-color:rgba(199,255,0,.5)}
+.composer textarea{resize:none;min-height:46px;max-height:160px}
+.composer-note{display:block;color:var(--muted);font-size:11px;margin-top:10px}
+.bubble.photo{padding:6px;max-width:min(78%,360px)}
+.bubble.photo p{padding:6px 8px 0}.bubble.photo small{padding:0 8px 4px}
+.photo-open{display:block;padding:0;border:0;background:none;cursor:zoom-in;border-radius:13px;overflow:hidden;width:100%}
+.photo-open img{display:block;width:100%;max-height:420px;object-fit:cover;background:rgba(255,255,255,.06)}
+.photo-full{display:block;max-width:100%;max-height:78vh;margin:8px auto 0;border-radius:12px}
+.bubble.pay{min-width:220px;max-width:min(80%,340px);background:linear-gradient(150deg,rgba(139,92,246,.35),rgba(20,20,30,.6));border:1px solid rgba(167,139,250,.45);color:var(--white);border-radius:20px;padding:14px 16px}
+.bubble.pay.mine{background:linear-gradient(150deg,rgba(199,255,0,.22),rgba(20,24,10,.7));border-color:rgba(199,255,0,.5);color:var(--white)}
+.pay-top{display:flex;align-items:center;gap:8px;font-size:13px;color:#d6d8e0}
+.pay-icon{font-size:18px}
+.pay-amount{font-family:var(--display);font-size:32px;line-height:1.1;margin:8px 0 4px;letter-spacing:-.5px}
+.pay-amount span{font-size:16px;color:var(--lime);margin-left:2px}
+.bubble.pay p{color:#e8e9ee;margin:4px 0}
+.pay-proof{display:inline-block;font-size:12px;color:var(--lime);margin-top:6px}
+.bubble.mine .tapelink{color:#1b2a00;text-decoration:underline}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+@media(max-width:650px){.tool{height:38px;padding:0 12px}.bubble.photo,.bubble.pay{max-width:88%}}
+.chat-page .composer-row textarea{min-height:48px;resize:none;padding:12px 14px}
