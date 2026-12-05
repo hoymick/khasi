@@ -10,8 +10,9 @@ Free to join with a username and password. TapeOut runs through everything: your
 | **Circuit owner** | [`0xa6add5e1448523563fa9505486a3c9698533b676`](https://www.oklink.com/xlayer/address/0xa6add5e1448523563fa9505486a3c9698533b676) |
 | **Container** | [`0x72b48a90a929339e62fd1333e3a16ae9c392933e`](https://www.oklink.com/xlayer/address/0x72b48a90a929339e62fd1333e3a16ae9c392933e) |
 | **X** | [@Khasiontape](https://x.com/Khasiontape) |
+| **Demo video** | 2:40 walkthrough, linked in the submission form (YouTube, unlisted) |
 
-Built for the X Layer × TapeOut Developer Acceleration Program. The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
+Built for **X Layer TapeOut Accelerate** (Build X Series). The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 
 ## Features
 
@@ -28,7 +29,8 @@ Built for the X Layer × TapeOut Developer Acceleration Program. The full write-
   - It pays only to the recipient's signed, linked wallet, and is dry-run before the wallet opens.
   - It appears in the chat only after the server confirms the transfer on agreeing X Layer nodes, and each transaction can be shown once.
   - **Test money** sends free test OKB on X Layer testnet (chain 1952) instead. Those payments are checked against the testnet, labelled TEST, and kept apart from real ones.
-- **Sample content:** six sample accounts carry a grey **Demo** tag. They can be removed with one SQL statement (`role = 'demo'`).
+  - Every chat links to the [X Layer testnet faucet](https://web3.okx.com/xlayer/faucet) so anyone can get free test OKB and practise.
+- **Real users only:** the sample accounts used during development have been deleted from the live site.
 
 ### TapeOut (X Layer)
 - **Membership by circuit:** member (1+ circuits) and VIP (3+) are decided by **13.2.101**, the Khasi Membership circuit: 23 NAND gates in TAP-02 netlist format.
@@ -111,6 +113,12 @@ node circuit/build.mjs # regenerate the Khasi Membership netlist
 - `src/launch.html`: the launch page.
 - `src/server.js`: serves the page, the API and `/launch`.
 - `khasi.config.json`: accepted hubs and the membership circuit.
+
+## What's next
+
+1. **Bring in TapeOut builders,** so many more wallets are checked live by circuit 13.2.101.
+2. **Move more of Khasi onto TapeOut DeWEB,** until the whole app runs onchain.
+3. **Keep it free for everyone,** funded by sponsored communities, promoted posts, analytics for collection owners and, maybe, a small fee on chat payments that is shown up front.
 
 ## Limits
 

@@ -29,7 +29,7 @@ Khasi is a free social app, laid out like Facebook, built around TapeOut. Anyone
 - **Follow** people, with a "Follows you" chip.
 - **Notifications** for likes, comments and new followers, with an unread count.
 - **Find people** search, which also understands `.tape` names.
-- **Verified marks:** a small ✓ for the Khasi dev, and a grey **Demo** tag on sample accounts, so nothing passes as a real user.
+- **Verified marks:** a small ✓ for the Khasi dev, so nothing passes as an official account.
 
 ### Posts and comments
 - **A Facebook-style feed** with tabs: For you, Following, VIP and Communities.
@@ -50,7 +50,7 @@ Khasi is a free social app, laid out like Facebook, built around TapeOut. Anyone
   - Every payment is dry-run before the wallet opens.
   - The payment card appears only after the server confirms the transfer on agreeing X Layer nodes, from the sender's linked wallet to the recipient's.
   - Each transaction can be shown once. Nobody can fake "I sent it".
-- **Test money:** a switch in the Pay dialog sends free test OKB on X Layer testnet (chain 1952) instead, so judges and new users can try payments for free. Test payments get the same checks against the testnet, carry a TEST label, link to the testnet explorer and can never pass as real ones.
+- **Test money:** a switch in the Pay dialog sends free test OKB on X Layer testnet (chain 1952) instead, so judges and new users can try payments for free. Test payments get the same checks against the testnet, carry a TEST label, link to the testnet explorer and can never pass as real ones. Every chat also links to the X Layer testnet faucet (https://web3.okx.com/xlayer/faucet) for free test OKB.
 
 ### TapeOut, all through the app
 - **Your circuit is your badge.** Link a wallet by signing one free message. The server recovers the address and counts circuits across every processor itself, so a badge can't be claimed by editing a request.
@@ -115,4 +115,4 @@ No billing exists yet, and no revenue or user numbers are claimed.
 
 ## Sample content
 
-So that the app doesn't look empty on day one, the live site includes 6 sample accounts. Each shows a grey **Demo** tag and an abstract avatar, and their bios say they are samples. Their posts, comments, likes and follows were written for the demo. They are not real users and are not counted as traction. One database command removes them.
+The 6 sample accounts used during development (grey **Demo** tag) were deleted from the live site on 5 December 2026, together with their posts, likes and follows. Every account on Khasi now is a real user. No user numbers are claimed as traction.

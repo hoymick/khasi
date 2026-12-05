@@ -859,7 +859,7 @@ async function threadPage(username, version) {
   app.innerHTML = `<section class="page narrow chat-page"><button class="textbtn" data-view="messages">← Messages</button><div class="form-panel chat-head">${authorHTML(other)}</div><div id="thread" class="thread"></div>
     <form class="form-panel composer" id="dm-form"><div class="composer-row"><textarea name="body" maxlength="1000" rows="1" placeholder="Message @${esc(other.username)}…"></textarea></div>
     <div class="composer-foot"><div class="composer-tools"><label class="tool" title="Send a photo" aria-label="Send a photo">📷<input type="file" id="dm-photo" accept="image/jpeg,image/png,image/webp" hidden></label><button type="button" class="tool" id="dm-pay" title="Send OKB or stablecoins on X Layer">💸 Pay</button></div><button class="btn" type="submit">Send ↗</button></div>
-    <small class="composer-note">Messages and photos are private between you two on Khasi. Payments go wallet to wallet on X Layer.</small></form></section>`;
+    <small class="composer-note">Messages and photos are private between you two on Khasi. Payments go wallet to wallet on X Layer. Want to practise first? <a class="textlink" href="${TESTNET_FAUCET}" target="_blank" rel="noopener">Get free test OKB ↗</a> then turn on Test money in Pay.</small></form></section>`;
   bind(); bindPosts(app);
   const thread = $('#thread');
   const bindThread = () => {
