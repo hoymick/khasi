@@ -2,7 +2,7 @@
 // Passwords: PBKDF2-SHA256 with a per-user salt. Sessions: random tokens, only their SHA-256 is stored.
 import { personalMessageHash, recoverAddress } from './vendor/tapekit/send/module/src/keys.js';
 import { membershipRule } from './membership.js';
-import { PAY_TOKENS, createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
+import { PAY_TOKENS, TESTNET_NODES, TESTNET_CHAIN_ID, createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
 import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
 import { SPACES, spaceBySlug } from './spaces.js';
 
@@ -485,15 +485,17 @@ export async function handleApi(request, env) {
       const b = await readBody(request);
       const note = cleanText(b.note || '', 280, { field: 'Note' }) || '';
       const tx = lower(String(b.tx || ''));
+      const testnet = b.network === 'testnet';
+      const payKey = (testnet ? 'testnet:' : '') + tx;
       if (!(await allow(db, 'dmpay:' + me.id, 60, 3600))) fail(429, 'Too many payment checks. Try again later.');
-      const seen = await db.prepare('SELECT id FROM messages WHERE pay_tx = ?').bind(tx).first();
+      const seen = await db.prepare('SELECT id FROM messages WHERE pay_tx = ?').bind(payKey).first();
       if (seen) fail(409, 'That payment is already in a chat.');
       let pay;
-      try { pay = await tapeout(env).verifyPayment(tx, me.wallet, other.wallet); }
+      try { pay = testnet ? await tapeoutTestnet(env).verifyPayment(tx, me.wallet, other.wallet, { nativeOnly: true }) : await tapeout(env).verifyPayment(tx, me.wallet, other.wallet); }
       catch (e) { fail(e.pending ? 409 : 400, e.message); }
-      const meta = JSON.stringify({ symbol: pay.symbol, decimals: pay.decimals, amount: pay.amount, tx, to: checksum(other.wallet), block: pay.block });
+      const meta = JSON.stringify({ symbol: pay.symbol, decimals: pay.decimals, amount: pay.amount, tx, to: checksum(other.wallet), block: pay.block, ...(testnet ? { network: 'testnet' } : {}) });
       let row;
-      try { row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, meta, pay_tx, created_at) VALUES(?, ?, ?, 'payment', ?, ?, ?) RETURNING id, created_at").bind(me.id, other.id, note, meta, tx, now()).first(); }
+      try { row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, meta, pay_tx, created_at) VALUES(?, ?, ?, 'payment', ?, ?, ?) RETURNING id, created_at").bind(me.id, other.id, note, meta, payKey, now()).first(); }
       catch { fail(409, 'That payment is already in a chat.'); }
       return json({ message: messageOut({ id: row.id, sender_id: me.id, body: note, kind: 'payment', meta, created_at: row.created_at }, me.id) }, 201);
     }
@@ -585,6 +587,8 @@ export async function handleApi(request, env) {
 const processorList = (m) => (m && Array.isArray(m.byProcessor) && m.byProcessor.length ? ',' + m.byProcessor.map((p) => Number(p.cpu)).join(',') + ',' : null);
 let defaultTapeout = null;
 const MEMBERSHIP_CIRCUIT = typeof KHASI_MEMBERSHIP_CIRCUIT !== 'undefined' ? KHASI_MEMBERSHIP_CIRCUIT : null;
+let testnetTapeout = null;
+const tapeoutTestnet = (env) => env.khasiTest || (testnetTapeout = testnetTapeout || createKhasi({ rpcUrls: TESTNET_NODES, chainId: TESTNET_CHAIN_ID }));
 const tapeout = (env) => env.khasi || (defaultTapeout = defaultTapeout || createKhasi({ membershipCircuit: MEMBERSHIP_CIRCUIT }));
 
 /**
@@ -606,7 +610,7 @@ function messageOut(m, meId) {
 }
 function messagePreview(m) {
   if (m.kind === 'image') return '📷 Photo' + (m.body ? ' · ' + m.body : '');
-  if (m.kind === 'payment' && m.meta) { const p = JSON.parse(m.meta); return `💸 ${formatUnits(p.amount, p.decimals)} ${p.symbol}` + (m.body ? ' · ' + m.body : ''); }
+  if (m.kind === 'payment' && m.meta) { const p = JSON.parse(m.meta); return `💸 ${formatUnits(p.amount, p.decimals)} ${p.network === 'testnet' ? 'test ' : ''}${p.symbol}` + (m.body ? ' · ' + m.body : ''); }
   return m.body;
 }
 

@@ -414,3 +414,8 @@ footer{display:none}
 .comment-context{background:none;border:0;padding:0 0 10px;color:var(--muted);font-size:13px;font-weight:700;cursor:pointer}.comment-context:hover{color:var(--lime)}
 .parent-note{margin:12px 0}
 .profile-tabs{display:flex;gap:10px;margin:22px 0 4px}
+
+.test-switch{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:6px 0 16px;border:1px dashed rgba(199,255,0,.45);border-radius:14px;background:rgba(199,255,0,.05);font-size:13px;line-height:1.5;color:#d6d8e0;cursor:pointer}
+.test-switch input{margin-top:3px;width:auto;accent-color:var(--lime)}
+.test-tag{font-size:11px;letter-spacing:1.5px;padding:2px 8px;border-radius:999px;background:#ffd23f;color:#111}
+.bubble.pay.test{border-style:dashed}

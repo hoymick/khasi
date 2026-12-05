@@ -1,5 +1,5 @@
 import {
-  createKhasi, BOARDS, boardEndpoint, CHAIN_ID, CHAIN_HEX, EXPLORER, VIP_MIN_CIRCUITS, BODY_MAX_BYTES,
+  createKhasi, TESTNET_CHAIN_ID, TESTNET_NODES, TESTNET_EXPLORER, TESTNET_FAUCET, BOARDS, boardEndpoint, CHAIN_ID, CHAIN_HEX, EXPLORER, VIP_MIN_CIRCUITS, BODY_MAX_BYTES,
   isAddress, checksum, parseTapeName, HubChangedError, endpointId, parseEndpointId, TAPESEND_SOURCE,
 } from './social.js';
 import { readMembershipCircuit } from './membership.js';
@@ -225,6 +225,20 @@ async function chainOK() {
   if (Number(await provider.request({ method: 'eth_chainId' })) !== CHAIN_ID) throw Error('Switch your wallet to X Layer (chain 196) to post.');
   const accounts = await provider.request({ method: 'eth_accounts' });
   if (provider !== injected || lower(accounts[0]) !== lower(account)) throw Error('Your wallet account changed. Reconnect and try again.');
+}
+
+async function testnetOK() {
+  const provider = injected;
+  if (!provider || !address) throw Error('Connect your wallet first.');
+  const hex = '0x' + TESTNET_CHAIN_ID.toString(16);
+  if (Number(await provider.request({ method: 'eth_chainId' })) !== TESTNET_CHAIN_ID) {
+    try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }); }
+    catch (e) {
+      if (Number(e.code) !== 4902) throw e;
+      await provider.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex, chainName: 'X Layer Testnet', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: [TESTNET_NODES[0]], blockExplorerUrls: [TESTNET_EXPLORER] }] });
+    }
+  }
+  if (Number(await provider.request({ method: 'eth_chainId' })) !== TESTNET_CHAIN_ID) throw Error('Switch your wallet to X Layer testnet (chain 1952).');
 }
 
 // ---------- posting ----------
@@ -815,8 +829,8 @@ function parseUnits(text, decimals) {
   return v;
 }
 const word32 = (v) => BigInt(v).toString(16).padStart(64, '0');
-async function xlayerCall(method, params) {
-  for (const url of ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com']) {
+async function xlayerCall(method, params, nodes = ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com']) {
+  for (const url of nodes) {
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
       const j = await r.json();
@@ -831,7 +845,7 @@ function chatBubble(m, other) {
   if (m.kind === 'image') return `<div class="bubble photo ${m.mine ? 'mine' : ''}"><button class="photo-open" data-photo="${esc(m.image)}" aria-label="Open photo"><img src="${esc(m.image)}" alt="Photo" loading="lazy"></button>${m.body ? `<p>${linkifyTape(m.body)}</p>` : ''}${time}</div>`;
   if (m.kind === 'payment' && m.payment) {
     const p = m.payment;
-    return `<div class="bubble pay ${m.mine ? 'mine' : ''}"><div class="pay-top"><span class="pay-icon">💸</span><span>${m.mine ? `You sent @${esc(other.username)}` : `@${esc(other.username)} sent you`}</span></div><div class="pay-amount">${esc(p.display)} <span>${esc(p.symbol)}</span></div>${m.body ? `<p>${esc(m.body)}</p>` : ''}<a class="pay-proof" href="${EXPLORER}/tx/${esc(p.tx)}" target="_blank" rel="noopener">✓ Verified on X Layer ↗</a>${time}</div>`;
+    return `<div class="bubble pay ${m.mine ? 'mine' : ''} ${p.network === 'testnet' ? 'test' : ''}"><div class="pay-top"><span class="pay-icon">💸</span>${p.network === 'testnet' ? '<b class="test-tag">TEST</b>' : ''}<span>${m.mine ? `You sent @${esc(other.username)}` : `@${esc(other.username)} sent you`}</span></div><div class="pay-amount">${esc(p.display)} <span>${p.network === 'testnet' ? 'test ' : ''}${esc(p.symbol)}</span></div>${m.body ? `<p>${esc(m.body)}</p>` : ''}${p.network === 'testnet' ? `<a class="pay-proof" href="${TESTNET_EXPLORER}/tx/${esc(p.tx)}" target="_blank" rel="noopener">✓ Verified on X Layer testnet ↗</a>` : `<a class="pay-proof" href="${EXPLORER}/tx/${esc(p.tx)}" target="_blank" rel="noopener">✓ Verified on X Layer ↗</a>`}${time}</div>`;
   }
   return `<div class="bubble ${m.mine ? 'mine' : ''}"><p>${linkifyTape(m.body)}</p>${time}</div>`;
 }
@@ -899,39 +913,46 @@ function payDialog(other, info, done) {
   const tokens = info.tokens || [];
   modal(`<div class="eyebrow">PAY ON X LAYER</div><h2>Send to @${esc(other.username)}</h2>
     <p>To their linked wallet <span class="break mono">${esc(info.payTo)}</span>. It goes straight from your wallet to theirs: Khasi never holds the money. Payments on a blockchain can’t be undone.</p>
-    <form id="pay-form"><div class="fields"><label class="field">Token<select name="token">${tokens.map((t, i) => `<option value="${i}">${esc(t.symbol)}</option>`).join('')}</select></label><label class="field">Amount<input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label><label class="field full">Note (optional)<input name="note" maxlength="280" placeholder="What’s it for?"></label></div>
+    <form id="pay-form"><label class="test-switch"><input type="checkbox" name="test"> <span><b>Test money</b> · free test OKB on X Layer testnet, nothing real moves. <a class="textlink" href="${TESTNET_FAUCET}" target="_blank" rel="noopener">Get test OKB ↗</a></span></label><div class="fields"><label class="field">Token<select name="token">${tokens.map((t, i) => `<option value="${i}">${esc(t.symbol)}</option>`).join('')}</select></label><label class="field">Amount<input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label><label class="field full">Note (optional)<input name="note" maxlength="280" placeholder="What’s it for?"></label></div>
     <p id="pay-status" class="service-note" role="status"></p><button class="btn fullwidth" id="pay-go">Review in your wallet ↗</button></form>`);
   const f = $('#pay-form'), status = (t) => { $('#pay-status').textContent = t; };
+  f.elements.test.onchange = () => {
+    const on = f.elements.test.checked, sel = f.elements.token;
+    if (on) sel.value = String(Math.max(0, tokens.findIndex((t) => !t.address)));
+    [...sel.options].forEach((o) => { o.disabled = on && !!tokens[Number(o.value)].address; o.textContent = (on ? 'test ' : '') + tokens[Number(o.value)].symbol; });
+    $('#pay-go').textContent = on ? 'Send test OKB in your wallet ↗' : 'Review in your wallet ↗';
+  };
   f.onsubmit = async (e) => {
     e.preventDefault();
     const btn = $('#pay-go');
+    const test = f.elements.test.checked;
     const token = tokens[Number(f.elements.token.value)];
     btn.disabled = true;
     try {
       const amount = parseUnits(f.elements.amount.value, token.decimals);
       if (!address) { status('Connect your wallet, then press the button again.'); walletOptions(); return; }
       if (lower(address) !== lower(me.wallet)) throw Error(`Your wallet is on ${short(address)}, but your linked wallet is ${short(me.wallet)}. Switch accounts in your wallet.`);
-      status('Switching to X Layer…');
-      await chainOK();
+      status(test ? 'Switching to X Layer testnet…' : 'Switching to X Layer…');
+      if (test) await testnetOK(); else await chainOK();
       const tx = token.address ? { from: address, to: token.address, data: '0xa9059cbb' + word32(info.payTo) + word32(amount) } : { from: address, to: info.payTo, value: '0x' + amount.toString(16) };
       status('Checking your balance…');
-      try { await xlayerCall('eth_call', [tx, 'latest']); }
-      catch { throw Error(`X Layer says this would fail. Check that you have ${f.elements.amount.value} ${token.symbol} plus a little OKB for gas.`); }
+      try { await xlayerCall('eth_call', [tx, 'latest'], test ? TESTNET_NODES : undefined); }
+      catch { throw Error(test ? `X Layer testnet says this would fail. Get free test OKB from the faucet, then try again.` : `X Layer says this would fail. Check that you have ${f.elements.amount.value} ${token.symbol} plus a little OKB for gas.`); }
       status('Confirm the payment in your wallet…');
       const hash = await injected.request({ method: 'eth_sendTransaction', params: [tx] });
       status('Sent. Waiting for X Layer to confirm…');
       let receipt = null;
-      for (let i = 0; i < 90 && !receipt; i++) { await new Promise((res) => setTimeout(res, 2000)); receipt = await khasi.receipt(hash); }
+      for (let i = 0; i < 90 && !receipt; i++) { await new Promise((res) => setTimeout(res, 2000)); receipt = test ? await xlayerCall('eth_getTransactionReceipt', [hash], TESTNET_NODES).catch(() => null) : await khasi.receipt(hash); }
       if (!receipt) throw Error(`Still confirming. Your transaction is ${hash}.`);
       if (receipt.status !== '0x1') throw Error('The payment failed on X Layer. No money moved except gas.');
       status('Confirmed. Adding it to the chat…');
       let message = null;
       for (let i = 0; i < 10 && !message; i++) {
-        try { message = (await api('POST', `/api/messages/${encodeURIComponent(other.username)}/payment`, { tx: hash, note: f.elements.note.value })).message; }
+        try { message = (await api('POST', `/api/messages/${encodeURIComponent(other.username)}/payment`, { tx: hash, note: f.elements.note.value, ...(test ? { network: 'testnet' } : {}) })).message; }
         catch (err) { if (err.status !== 409 || /already/.test(err.message)) throw err; await new Promise((res) => setTimeout(res, 3000)); }
       }
       if (!message) throw Error(`Your payment went through (${hash}), but Khasi couldn’t show it in the chat yet. Reload in a minute.`);
-      dialog.close(); done(message); toast(`Sent ${message.payment.display} ${message.payment.symbol} to @${other.username}.`);
+      dialog.close(); done(message); toast(`Sent ${message.payment.display} ${test ? 'test ' : ''}${message.payment.symbol} to @${other.username}.`);
     } catch (err) { status(errorText(err)); }
     finally { if (btn.isConnected) btn.disabled = false; }
   };

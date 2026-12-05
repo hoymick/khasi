@@ -391,3 +391,22 @@ test('profiles keep posts and comments apart', async () => {
   assert.deepEqual(c.map((p) => [p.body, p.replyTo, p.parentId]), [['nice one', 'bob', post.id]]);
   assert.deepEqual((await a.get('/api/feed')).data.posts.map((p) => p.body).sort(), ['amy posts', 'bob says gm']);
 });
+
+test('test-money payments are checked on X Layer testnet, labelled, and kept apart from real ones', async () => {
+  const W = { amy: '0x' + 'a'.repeat(40), bob: '0x' + 'b'.repeat(40) };
+  const TX = '0x' + '3'.repeat(64);
+  const seen = [];
+  const khasi = { verifyPayment: async () => { throw new Error('mainnet should not be asked'); } };
+  const khasiTest = { verifyPayment: async (hash, from, to, opts) => { seen.push([hash, from, to, opts]); return { symbol: 'OKB', decimals: 18, amount: '10000000000000000', block: 5 }; } };
+  const env = { DB: createD1(), khasi, khasiTest };
+  const a = client(env), b = client(env);
+  for (const [x, n] of [[a, 'amy'], [b, 'bob']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  for (const n of ['amy', 'bob']) await env.DB.prepare('UPDATE users SET wallet = ? WHERE username = ?').bind(W[n], n).run();
+  const r = await a.post('/api/messages/bob/payment', { tx: TX, note: 'try it', network: 'testnet' });
+  assert.equal(r.status, 201);
+  assert.deepEqual(seen[0], [TX, W.amy, W.bob, { nativeOnly: true }]);
+  assert.equal(r.data.message.payment.network, 'testnet');
+  assert.equal(r.data.message.payment.display, '0.01');
+  assert.equal((await a.post('/api/messages/bob/payment', { tx: TX, network: 'testnet' })).status, 409);
+  assert.equal((await b.get('/api/messages')).data.conversations[0].last.body, '💸 0.01 test OKB · try it');
+});

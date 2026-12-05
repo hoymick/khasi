@@ -141,9 +141,14 @@ export const PAY_TOKENS = Object.freeze([
   { symbol: 'USDT', address: '0x1e4a5963abfd975d8c9021ce480b42188849d41d', decimals: 6 },
   { symbol: 'USDC', address: '0x74b7f16337b8972027f6196a17a631ac6de26d22', decimals: 6 },
 ]);
+// X Layer testnet (chain 1952): free test OKB from the faucet, for trying Pay in chat without real money.
+export const TESTNET_CHAIN_ID = 1952;
+export const TESTNET_NODES = Object.freeze(['https://testrpc.xlayer.tech/terigon', 'https://xlayertestrpc.okx.com/terigon']);
+export const TESTNET_EXPLORER = 'https://web3.okx.com/explorer/x-layer-testnet';
+export const TESTNET_FAUCET = 'https://web3.okx.com/xlayer/faucet';
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
-export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = [], membershipCircuit = null } = {}) {
+export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = [], membershipCircuit = null, chainId = CHAIN_ID } = {}) {
   const extraHubs = acceptHubs.map(lower);
   const rule = readMembershipCircuit(membershipCircuit);
   const chain = createTapeSendChain({ network: XLAYER_MAINNET, fetchImpl, rpcUrls });
@@ -360,12 +365,12 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
    * of PAY_TOKENS, sent as a plain transfer. Every field comes from nodes that agree. Returns
    * { symbol, decimals, amount (base units, string), block } or throws a message for the sender.
    */
-  async function verifyPayment(hash, from, to) {
+  async function verifyPayment(hash, from, to, { nativeOnly = false } = {}) {
     if (!/^0x[0-9a-fA-F]{64}$/.test(hash || '')) throw new Error('Bad transaction hash.');
     const [tx, rc] = await rpc.many([{ method: 'eth_getTransactionByHash', params: [hash] }, { method: 'eth_getTransactionReceipt', params: [hash] }]);
     if (!tx?.ok || !rc?.ok || !tx.raw || !rc.raw) { const e = new Error('X Layer has not confirmed that payment yet.'); e.pending = true; throw e; }
     const t = tx.raw, r = rc.raw;
-    if (t.chainId && Number(t.chainId) !== CHAIN_ID) throw new Error('That transaction is not on X Layer.');
+    if (t.chainId && Number(t.chainId) !== chainId) throw new Error(chainId === CHAIN_ID ? 'That transaction is not on X Layer.' : 'That transaction is not on X Layer testnet.');
     if (r.status !== '0x1') throw new Error('That payment failed on X Layer.');
     if (lower(t.from) !== lower(from)) throw new Error('That payment was not sent from your linked wallet.');
     const block = Number(r.blockNumber);
@@ -374,6 +379,7 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
       if (amount <= 0n) throw new Error('That transaction sent no OKB.');
       return { symbol: 'OKB', decimals: 18, amount: amount.toString(), block };
     }
+    if (nativeOnly) throw new Error('Test payments send test OKB straight to the other person.');
     const token = PAY_TOKENS.find((k) => k.address && k.address === lower(t.to));
     if (!token) throw new Error('That transaction is not a transfer Khasi supports.');
     let amount = 0n;
