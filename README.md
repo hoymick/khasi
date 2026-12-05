@@ -1,73 +1,109 @@
-# Khasi — a free social app, built on TapeOut
+# Khasi: the social app for the TapeOut and X Layer community
 
-**Say it. Own it.** Anyone can sign up with a username and password, then post, reply, like, follow and send direct messages. TapeOut holders can optionally link their wallet to get a verified circuit badge on their posts, VIP status at 3+ circuits, and the option to publish posts onchain as TapeSend messages on X Layer.
+Free to join with a username and password. TapeOut runs through everything: your circuit is your badge, every processor has a community, `.tape` names come alive, posts can go onchain, friends pay each other in chat, and **who is a member or VIP is decided onchain by Khasi's own TapeOut circuit, 13.2.101**.
 
-Live: https://khasi.hoymick240.workers.dev/
+| | |
+|---|---|
+| **Live app** | https://khasi.hoymick240.workers.dev |
+| **Onchain edition (DeWEB)** | `13.2.101.tape`, opened through the gateway at https://13-2-101.tapekit.org |
+| **Khasi's circuit** | **13.2.101**: Khasi Membership, circuit #13 on Genesis CPU X (processor 101, `0x73153e5fd2acac604d49d6ca9fea27b750718f22`), X Layer mainnet |
+| **Circuit owner** | [`0xa6add5e1448523563fa9505486a3c9698533b676`](https://www.oklink.com/xlayer/address/0xa6add5e1448523563fa9505486a3c9698533b676) |
+| **Container** | [`0x72b48a90a929339e62fd1333e3a16ae9c392933e`](https://www.oklink.com/xlayer/address/0x72b48a90a929339e62fd1333e3a16ae9c392933e) |
+| **X** | [@Khasiontape](https://x.com/Khasiontape) |
 
-## Accounts and social (Khasi server, Cloudflare D1)
+Built for the X Layer × TapeOut Developer Acceleration Program. The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 
-- **Accounts:** usernames are 3–20 letters, numbers or underscores, and passwords at least 8 characters. Passwords are stored only as salted PBKDF2-SHA256 hashes (100,000 iterations).
-- **Sessions:** random 256-bit tokens in `__Host-` HttpOnly, Secure, SameSite=Lax cookies; only their SHA-256 is stored. Changing your password logs out other sessions.
-- **Abuse limits:** POSTs must come from the same origin, and sign-ups, logins, posts, follows and messages are rate-limited.
-- **Content:** posts (500 characters) with replies and likes. Feeds are For you, Following and VIP. Profiles have a bio, follower counts, follow and message buttons. Direct messages show unread counts. You can search for users.
-- **Wallet link (optional):** sign one free message (`personal_sign`). The server recovers the signer, counts the wallet's TapeOut circuits on X Layer itself, and only lets you show a circuit badge your wallet actually holds. One wallet per account.
-- **Onchain copies:** a holder can tick "Also publish onchain". The browser sends the TapeSend message from the holder's circuit. The server only marks the post "onchain" after it finds, in the confirmed receipt, a hub `Sent` log to the Square from that circuit's container, sent by the linked wallet and carrying exactly the same text.
+## Features
 
-Direct messages are stored on Khasi's server, not onchain.
+### Social (Khasi server, Cloudflare D1)
+- **Free accounts:** a username, a password and a repeated password. No wallet needed. Passwords are salted PBKDF2-SHA256 hashes (100,000 iterations). Sessions use random 256-bit tokens in `__Host-` HttpOnly, Secure, SameSite=Lax cookies; only their SHA-256 is stored. POSTs must be same-origin, and sign-ups, logins, posts, follows, messages, photos and payment checks are rate-limited.
+- **Profiles:** a photo upload (type detected from the file's bytes), bio, followers, following, "Follows you", and separate Posts and Comments tabs.
+- **Feed:** For you, Following, VIP and Communities tabs. Posts have likes, share links and a ••• menu.
+- **Comments:** threads under each post, with their own likes and deletes; they never appear in feeds as posts.
+- **Notifications:** for likes, comments and new followers.
+- **Communities:** six official ones (🛠 TapeOut Builders, ⚡ X Layer Hub, 🌐 .tape Sites, 💎 Circuit Collectors, 🧩 DeWEB & TapeSend Devs, 👋 New to TapeOut), plus one for every TapeOut processor, where verified holders get a ⛓ Holder badge.
+- **Direct messages** with unread counts.
+- **📷 Photos in chat:** shrunk in the browser, stored privately, and served only to the two people in the chat.
+- **💸 Pay in chat:** OKB, USD₮0, USDT or USDC on X Layer, wallet to wallet; Khasi never holds funds.
+  - It pays only to the recipient's signed, linked wallet, and is dry-run before the wallet opens.
+  - It appears in the chat only after the server confirms the transfer on agreeing X Layer nodes, and each transaction can be shown once.
+  - **Test money** sends free test OKB on X Layer testnet (chain 1952) instead. Those payments are checked against the testnet, labelled TEST, and kept apart from real ones.
+- **Sample content:** six sample accounts carry a grey **Demo** tag. They can be removed with one SQL statement (`role = 'demo'`).
 
-## TapeOut for everyone (free reads, no wallet needed)
+### TapeOut (X Layer)
+- **Membership by circuit:** member (1+ circuits) and VIP (3+) are decided by **13.2.101**, the Khasi Membership circuit: 23 NAND gates in TAP-02 netlist format.
+  - Before using an answer, Khasi checks that the circuit's stored netlist is byte for byte `MEMBERSHIP_NETLIST` (`src/membership.js`), then calls the processor's `eval()` at a pinned block.
+  - If that read fails, the same netlist is evaluated locally, and the status page says which ran.
+- **Verified badges:** link a wallet with one free `personal_sign`. The server recovers the signer and counts its circuits on every processor itself, so badges can't be claimed by editing a request.
+- **`.tape` names in posts:** `5.2.12`, `5.2.12.tape` and `#5@2.12` become live cards (owner, processor, open state), resolved with strict agreement.
+- **Onchain posts (TapeSend, TAP-10):** public posts sent from the holder's circuit container to the Onchain Square or VIP Lounge through the DeWEB hub. A feed post is marked "onchain" only after the server finds the matching hub `Sent` log in the confirmed receipt.
+- **Explore:** every processor from the X Layer factory, with names, circuits, owners and open state, batched through Multicall3.
+- **Site previews:** circuit profiles preview their onchain website, SHA-256 verified, shown only when activated.
+- **TapeOut status page:** live checks of hub and factory code against TAP-10, plus which circuit decides Khasi's rules.
+- **Onchain edition:** `npm run build:deweb` builds a server-free edition (Explore, Onchain Square, VIP Lounge, status). It is published in 13.2.101's container: 14 chunks, SHA-256 verified.
+- **Launch page:** `/launch` walks an owner through buying transistors, tape-out, opening the container, upload and activation, in their own wallet. It dry-runs every step and resumes from chain state. See [`docs/LAUNCH.md`](docs/LAUNCH.md).
 
-- **.tape names in posts:** `5.2.12`, `5.2.12.tape` and `#5@2.12` become links, and the first one gets a live card (owner, processor, opened state) resolved with strict agreement.
-- **Explore TapeOut (`#explore`):** all processors from the X Layer factory with their names. Each processor page (`#cpu=N`) has a **community** feed that anyone can post in. Authors whose verified wallet holds a circuit of that processor get a ⛓ Holder badge. There is also a circuits grid with owners and opened state.
-- **Onchain in the feed:** the For you feed merges in public posts from the onchain Square in time order, skipping Khasi posts that were mirrored onchain.
-- **TapeOut status (`#status`):** live checks of hub code against TAP-10, hub and factory seals, circuit code and processor count, plus the tapesend.com finding.
+## Onchain proof (X Layer mainnet)
 
-## Onchain section (TapeOut, X Layer)
+| Step | Transaction |
+|---|---|
+| Bought 23 NAND transistors | [`0x9fe534…bf5de90`](https://www.oklink.com/xlayer/tx/0x9fe53489fd4aabe7e632353bf4e00dea63b8a0d2afdefc8fa8335e7f8bf5de90) |
+| Taped out 13.2.101 | [`0xaaa228…1510eba`](https://www.oklink.com/xlayer/tx/0xaaa228c49aa369245ff6b6dcd8079fa0961e0dfc17733400232f5b2c11510eba) |
+| Opened its container | [`0xfcf065…2edef2d`](https://www.oklink.com/xlayer/tx/0xfcf06568bd58eb438cd04aaf518bb6e03aac0af2ebb123c104d2bccd12edef2d) |
+| Uploaded Khasi, part 1 of 14 | [`0xa0e2a9…2a1ba20`](https://www.oklink.com/xlayer/tx/0xa0e2a98ad3cae186b64d227b6cd0b9f115e88bb3f2faa25b7ad3285f12a1ba20) |
+| Uploaded Khasi, part 14 of 14 | [`0x4d4945…2af9fd`](https://www.oklink.com/xlayer/tx/0x4d494586c08614c0a18f350bdc8b7a21215cc694c91dba24081d98779e2af9fd) |
+| Activated `13.2.101.tape` | [`0xdb956f…c2e88`](https://www.oklink.com/xlayer/tx/0xdb956f1f977a9c412dafa5e71484d194476dc4a788d74770cb6faf11de9c2e88) |
+| First onchain post, "Gm from Khasi's own circuit 13.2.101" | [`0x38103e…f89256`](https://www.oklink.com/xlayer/tx/0x38103ea22dfd47e701c173800bc7f5ae9e7adae040d689a91f827a4801f89256) |
 
-## What it does
-
-| Feature | How it uses TapeOut |
-| --- | --- |
-| **Holder gate** | Counts the wallet's circuits with `balanceOf` on every processor the X Layer factory has registered (485 today), batched through Multicall3. No signature, no transaction. Selling your circuits ends your access. |
-| **VIP tier** | 3+ circuits. VIP badge, and entry to the VIP Lounge, which only shows posts from VIP holders. |
-| **The Square** | A public board. Every post is a public TapeSend message (payload format `0x02`, kind `0x00`) sent from the holder's circuit container to an ownerless board endpoint through the DeWEB hub. There is no Khasi database. |
-| **Inbox** | Reads your circuit's TapeSend inbox and outbox. Public messages are shown; encrypted ones are shown as sealed. Send public messages to circuits that have no private key. |
-| **.tape profiles** | Any circuit: holder, opened state, private-key status, holder's circuit count, the posts it made in the Square, and a static preview of its onchain website (SHA-256 verified, shown only when activated). |
-| **Search** | Every X Layer name form: `5.2.12`, `#5@2.12`, `5.2.12.tape`, container address, processor `0x…#ID`. |
+Verified on mainnet:
+- the stored netlist of 13.2.101 equals Khasi's;
+- its `eval()` matches the rule on all 256 inputs;
+- the container is open and live;
+- the stored site matches its declared SHA-256.
 
 ## How it stays faithful to TAP-10
 
-- **Reads** use [TapeKit](https://github.com/TapeOutProtocol/TapeKit) (MIT), vendored unmodified in `src/vendor/tapekit` with its commit recorded. Identity, keys and hub inbox/outbox use strict agreement across independent X Layer node operators (OKX and dRPC). Each payload is checked against its onchain digest. TapeKit's official TAP-10 test vectors run in `npm test`.
-- **Display rules**: content is rendered as plain text, bidi and invisible controls are made visible, repeats are shown once, at most 3 messages per sender per page are fetched, block time is used, and senders can be muted.
-- **Sending** (§20): the sender must hold the circuit, the container must be opened, the processor implementation must be unchanged, and the hub must be accepted. If the outcome of a send is unknown, no second send from that circuit is allowed until it resolves.
-- **No TapeSend keys.** The key-derivation signature in §14.2 is reserved for the official TapeSend client, so Khasi never asks for it and only sends public messages. It sends a public message to a circuit only when that circuit has no usable key (§14.4).
+- **Reads** use [TapeKit](https://github.com/TapeOutProtocol/TapeKit) (MIT), vendored unmodified in `src/vendor/tapekit`. Identity, keys and hub reads use strict agreement across independent X Layer node operators. TapeKit's TAP-10 test vectors run in `npm test`.
+- **Display rules:** content renders as plain text, bidi and invisible controls are made visible, repeats are shown once, and senders can be muted.
+- **Sending** (§20): the sender must hold the circuit, the container must be open, and the hub must be accepted. A send whose outcome is unknown blocks further sends from that circuit until it resolves.
+- **No TapeSend keys:** the §14.2 key-derivation signature is reserved for the official TapeSend client, so Khasi never asks for it.
 
-## Hub status (important)
+## Safety findings
 
-On 2026-11-18 (X Layer block 76218561) the DeWEB hub's owner upgraded the X Layer hub to `0xf6b8…9261`. That implementation is **not** in TAP-10's accepted list or in TapeKit, and its code differs from the listed one. TAP-10 §13.8 says clients must not send while the hub is not accepted. Khasi shows the status live on every board.
+- **Unlisted hub code.** On 2026-11-18 (block 76218561) the X Layer hub was upgraded to `0xf6b8…9261`, which is not in TAP-10's accepted list or TapeKit.
+  - TAP-10 §13.8 says clients must not send through an unaccepted hub. This deployment lists that implementation in `khasi.config.json` → `acceptHubs`, so users can post after acknowledging a warning.
+  - Set `acceptHubs` to `[]` for strict mode, which pauses posting.
+- **Unlisted factory implementation.** The X Layer processor factory now runs `0x336e9f0f4c3fee7c8c803377e4dea00293f4ae2a`, not the `0x74956236Ab64eD143933040B4137E8A352e4d17b` in TAP-10's deployment table.
+- **Parked TapeSend domain.** `www.tapesend.com` is currently parked, so Khasi links to TapeKit's source instead.
 
-- **This deployment:** `khasi.config.json` → `acceptHubs` lists that implementation, so users can post after they tick a box on a warning that explains the hub is unlisted and unsealed. Any other unlisted hub code stops posting entirely.
-- **Strict mode:** set `acceptHubs` to `[]`. Reading still works and posting is paused, as TAP-10 requires.
-
-Details and evidence: `deployments/xlayer-mainnet-checks.json`. That file also records that `www.tapesend.com`, the origin TAP-10 reserves for key creation, is currently a parked domain, so Khasi links to TapeKit's source instead.
+Evidence: `deployments/xlayer-mainnet-checks.json`.
 
 ## Develop
 
 ```
 npm ci
-npm test               # unit tests + TapeKit TAP-10 vectors (offline)
+npm test               # 62 unit tests + TapeKit TAP-10 vectors + the circuit against TAP-02's reference (offline)
 npm run test:mainnet   # read-only checks against X Layer mainnet
-npm run dev            # local preview on :3000 (build first)
-npm run build          # Cloudflare Worker + browser bundle
+npm run build          # DeWEB edition, Cloudflare Worker and browser bundle
+npm run dev            # local preview on :3000 (in-memory SQLite stand-in for D1)
+npm run migrate        # apply D1 migrations
 npm run deploy         # build and deploy with Wrangler
-npm run build:deweb    # single-file index.html for publishing on TapeOut itself
+node circuit/build.mjs # regenerate the Khasi Membership netlist
 ```
 
-Layout: `src/api.js` is the accounts/social API (D1, schema in `migrations/0002_social.sql`); `src/social.js` is the TapeOut layer (membership, boards, inbox, profiles, sending); `src/app.js` is the UI; `src/server.js` serves the page and the API; `src/wallet-session.js` scopes wallet events to the chosen provider. Apply the schema with `npm run migrate`. `npm run dev` uses an in-memory SQLite stand-in for D1.
+**Layout:**
+- `src/api.js`: the accounts and social API (D1, `migrations/`).
+- `src/social.js`: the TapeOut layer (membership, boards, inbox, profiles, sending, payment verification).
+- `src/membership.js`: the circuit.
+- `src/app.js`: the UI.
+- `src/launch.html`: the launch page.
+- `src/server.js`: serves the page, the API and `/launch`.
+- `khasi.config.json`: accepted hubs and the membership circuit.
 
 ## Limits
 
-- Onchain boards are public to anyone reading X Layer; the holder gate for posting there is enforced by the TapeOut hub itself.
-- Circuit discovery scans IDs 1–300 on up to 12 processors where the wallet holds circuits. Any other circuit can be typed by name.
+- Onchain boards are public to anyone reading X Layer; the hub enforces who may post there.
+- Circuit discovery scans IDs 1–300 on up to 12 processors where the wallet holds circuits. Other circuits can be typed by name.
 - Khasi reads X Layer only. TAP-10 suggests reading inboxes on every active chain.
+- Direct messages and photos are stored on Khasi's server, not onchain.
 - No independent security audit.
