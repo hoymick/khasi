@@ -3,6 +3,10 @@
     "0xf6b86f44bd039bacc8d3670971d556202d579261"
   ],
   "_acceptHubs": "X Layer DeWEB hub implementations Khasi may post through after the user ticks a warning, even though they are not on TAP-10's accepted list. 0xf6b8...9261 is the 2026-11-18 upgrade (see deployments/xlayer-mainnet-checks.json). Set to [] for strict TAP-10 behaviour.",
-  "membershipCircuit": null,
+  "membershipCircuit": {
+    "processor": "0x73153e5fd2acac604d49d6ca9fea27b750718f22",
+    "id": 13,
+    "name": "13.2.101"
+  },
   "_membershipCircuit": "The Khasi Membership circuit once it is taped out on X Layer, e.g. {\"processor\": \"0x...\", \"id\": 1, \"name\": \"1.2.485\"}. While null, Khasi evaluates the same netlist (src/membership.js) locally. See docs/LAUNCH.md."
 }
