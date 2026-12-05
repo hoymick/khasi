@@ -28,7 +28,9 @@ Khasi is a free social app, laid out like Facebook, built around TapeOut. Anyone
 - **Free sign-up** with a username, password and repeated password. No wallet or money needed.
 - **Secure by default:** passwords hashed with PBKDF2-SHA256 (100,000 rounds), sessions in `__Host-` HttpOnly, Secure cookies stored only as hashes, rate limits, and cross-site requests refused.
 - **Profiles** with a photo upload (type checked from the file's own bytes), display name, bio, follower and following counts, and separate **Posts** and **Comments** tabs.
-- **Follow** people, with a "Follows you" chip.
+- **Follow** people, with a "Follows you" chip and a **Follow back** button.
+- **Followers and following lists:** tap either count on a profile to see the people and follow back in one tap.
+- **Wallet stays connected** after a reload, without a popup, until you press Disconnect.
 - **Notifications** for likes, comments and new followers, with an unread count.
 - **Find people** search, which also understands `.tape` names.
 - **Verified marks:** a small ✓ for the Khasi dev, so nothing passes as an official account.
@@ -46,13 +48,15 @@ Khasi is a free social app, laid out like Facebook, built around TapeOut. Anyone
 
 ### Messaging
 - **Private direct messages** with unread counts and a clean conversation list.
+- **Message requests:** messages from people you don't follow, and haven't written to, wait in a **Requests** tab until you **Accept** or **Delete** them, so strangers can't flood your inbox.
 - **📷 Photos in chat,** shrunk in the browser, stored privately, and served only to the two people in the chat.
 - **💸 Pay in chat:** send OKB, USD₮0, USDT or USDC on X Layer, wallet to wallet. Khasi never holds funds.
   - It pays only to a wallet the recipient has proved is theirs by signing.
   - Every payment is dry-run before the wallet opens.
   - The payment card appears only after the server confirms the transfer on agreeing X Layer nodes, from the sender's linked wallet to the recipient's.
   - Each transaction can be shown once. Nobody can fake "I sent it".
-- **Test money:** a switch in the Pay dialog sends free test OKB on X Layer testnet (chain 1952) instead, so judges and new users can try payments for free. Test payments get the same checks against the testnet, carry a TEST label, link to the testnet explorer and can never pass as real ones. Every chat also links to the X Layer testnet faucet (https://web3.okx.com/xlayer/faucet) for free test OKB.
+- **Test money:** a switch in the Pay dialog sends free test OKB on X Layer testnet (chain 1952) instead, so judges and new users can try payments for free. Test payments get the same checks against the testnet, carry a TEST label, link to the testnet explorer and can never pass as real ones. Test money covers test OKB and Circle's official testnet USDC (`0xDec90b78111Ba2fc6FC6d84d8B9ec159A2d4b9B3` on chain 1952). Test USDT and USD₮0 stay off because no official testnet versions are known. Every chat also links to the X Layer testnet faucet (https://web3.okx.com/xlayer/faucet) for free test OKB.
+- **🧾 Request money:** ask someone in a chat to pay you a set amount. They get a card with a one-tap Pay, already filled in. Nothing moves until they pay.
 
 ### TapeOut, all through the app
 - **Your circuit is your badge.** Link a wallet by signing one free message. The server recovers the address and counts circuits across every processor itself, so a badge can't be claimed by editing a request.
@@ -97,10 +101,10 @@ No billing exists yet, and no revenue or user numbers are claimed.
 
 ## Proof and verification
 
-- **62 automated tests pass.** They cover:
+- **67 automated tests pass.** They cover:
   - accounts, sessions, rate limits and cross-site refusal;
-  - posts, comments, likes, follows, DMs and notifications;
-  - chat photos (privacy), chat payments (verification, refusal of forged, failed and foreign transactions, one-time use) and test-money payments on X Layer testnet;
+  - posts, comments, likes, follows (with follow-back info), followers and following lists, DMs, message requests and notifications;
+  - chat photos (privacy), chat payments (verification, refusal of forged, failed and foreign transactions, one-time use) test-money payments on X Layer testnet (including test USDC) and payment requests;
   - the signed wallet link and holder badges;
   - onchain-post verification against forged receipts;
   - TapeKit's TAP-10 vectors;

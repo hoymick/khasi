@@ -18,18 +18,22 @@ Built for **X Layer TapeOut Accelerate** (Build X Series). The full write-up is 
 
 ### Social (Khasi server, Cloudflare D1)
 - **Free accounts:** a username, a password and a repeated password. No wallet needed. Passwords are salted PBKDF2-SHA256 hashes (100,000 iterations). Sessions use random 256-bit tokens in `__Host-` HttpOnly, Secure, SameSite=Lax cookies; only their SHA-256 is stored. POSTs must be same-origin, and sign-ups, logins, posts, follows, messages, photos and payment checks are rate-limited.
-- **Profiles:** a photo upload (type detected from the file's bytes), bio, followers, following, "Follows you", and separate Posts and Comments tabs.
+- **Profiles:** a photo upload (type detected from the file's bytes), bio, "Follows you", and separate Posts and Comments tabs.
+- **Followers and following lists:** tap either count on any profile to see the people, open their profiles, and follow back in one tap. The button says **Follow back** when someone follows you and you don't follow them.
 - **Feed:** For you, Following, VIP and Communities tabs. Posts have likes, share links and a ••• menu.
 - **Comments:** threads under each post, with their own likes and deletes; they never appear in feeds as posts.
 - **Notifications:** for likes, comments and new followers.
 - **Communities:** six official ones (🛠 TapeOut Builders, ⚡ X Layer Hub, 🌐 .tape Sites, 💎 Circuit Collectors, 🧩 DeWEB & TapeSend Devs, 👋 New to TapeOut), plus one for every TapeOut processor, where verified holders get a ⛓ Holder badge.
 - **Direct messages** with unread counts.
+- **Message requests:** messages from people you don't follow, and haven't written to, wait in a **Requests** tab. **Accept** moves the chat to your inbox (replying also accepts); **Delete** hides it until that person writes again.
 - **📷 Photos in chat:** shrunk in the browser, stored privately, and served only to the two people in the chat.
 - **💸 Pay in chat:** OKB, USD₮0, USDT or USDC on X Layer, wallet to wallet; Khasi never holds funds.
   - It pays only to the recipient's signed, linked wallet, and is dry-run before the wallet opens.
   - It appears in the chat only after the server confirms the transfer on agreeing X Layer nodes, and each transaction can be shown once.
-  - **Test money** sends free test OKB on X Layer testnet (chain 1952) instead. Those payments are checked against the testnet, labelled TEST, and kept apart from real ones.
+  - **Test money** sends free test OKB or test USDC on X Layer testnet (chain 1952) instead. Test USDC is Circle's official testnet USDC (`0xDec90b78111Ba2fc6FC6d84d8B9ec159A2d4b9B3`, checked on chain 1952). Test payments are checked against the testnet, labelled TEST, and kept apart from real ones. No official testnet USDT or USD₮0 is known, so those stay off in test mode.
   - Every chat links to the [X Layer testnet faucet](https://web3.okx.com/xlayer/faucet) so anyone can get free test OKB and practise.
+- **🧾 Request money in chat:** ask someone to pay you an amount in any supported token (or test token). They get a card with a one-tap **Pay** that opens the pay window already filled in. Nothing moves until they pay, from their wallet to your linked one.
+- **Wallet stays connected:** Khasi remembers the wallet you chose and reconnects it silently after a reload (no popup), until you press Disconnect.
 - **Real users only:** the sample accounts used during development have been deleted from the live site.
 
 ### TapeOut (X Layer)
@@ -96,7 +100,7 @@ Evidence: `deployments/xlayer-mainnet-checks.json`.
 
 ```
 npm ci
-npm test               # 62 unit tests + TapeKit TAP-10 vectors + the circuit against TAP-02's reference (offline)
+npm test               # 67 unit tests + TapeKit TAP-10 vectors + the circuit against TAP-02's reference (offline)
 npm run test:mainnet   # read-only checks against X Layer mainnet
 npm run build          # DeWEB edition, Cloudflare Worker and browser bundle
 npm run dev            # local preview on :3000 (in-memory SQLite stand-in for D1)
