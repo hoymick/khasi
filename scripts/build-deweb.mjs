@@ -12,7 +12,8 @@ import { XLAYER_NODES } from '../src/social.js';
 const out = 'deweb/dist';
 fs.mkdirSync(out, { recursive: true });
 const css = inlineFontCss(fs.readFileSync('src/style.css', 'utf8'));
-const bundle = await build(appBuild({ write: false }));
+const base = appBuild({ write: false });
+const bundle = await build({ ...base, define: { ...base.define, KHASI_EDITION: JSON.stringify('deweb') } });
 const js = bundle.outputFiles[0].text;
 new vm.Script(js, { filename: 'deweb-app.js' });
 const html = fs.readFileSync('src/index.html', 'utf8')

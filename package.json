@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "check": "node --check src/app.js && node --check src/server.js && node --check src/social.js && node --check src/api.js",
+    "build": "node scripts/build-deweb.mjs && node scripts/build.mjs",
+    "check": "node --check src/app.js && node --check src/server.js && node --check src/social.js && node --check src/api.js && node --check src/membership.js",
     "test": "node --test tests/*.test.mjs",
     "test:mainnet": "node --test tests/mainnet/*.test.mjs",
     "deploy": "npm run build && wrangler deploy",

@@ -17,6 +17,10 @@ export default {
     if (path.startsWith('/api/')) return handleApi(request, env);
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
     if (path === '/' || path === '/index.html') return new Response(request.method === 'HEAD' ? null : html, { headers });
+    // Owner tool: tape out Khasi's circuit and publish the onchain edition. Every step is signed in
+    // the visitor's own wallet; nothing here holds keys or funds.
+    if (path === '/launch') return new Response(request.method === 'HEAD' ? null : LAUNCH_HTML, { headers: { ...headers, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+    if (path === '/launch/khasi-deweb.html') return new Response(request.method === 'HEAD' ? null : DEWEB_HTML, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
     if (path === '/healthz') return new Response('ok', { headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
     return new Response('Not found', { status: 404 });
   },

@@ -10,6 +10,7 @@ import { createChainKernel } from './vendor/tapekit/kernel/src/kernel.js';
 import { parseInput, formatLabel, InputError } from './vendor/tapekit/kernel/src/name.js';
 import { keccakHex, toChecksumAddress } from './vendor/tapekit/kernel/src/keccak.js';
 import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
+import { MEMBERSHIP_NETLIST, membershipInput, decodeMembershipOutput, membershipRule, readMembershipCircuit } from './membership.js';
 
 export const CHAIN_ID = 196;
 export const CHAIN_HEX = '0xc4';
@@ -109,7 +110,7 @@ export function decodeAggregate3(hex) {
   return out;
 }
 
-const SEL = { cpuCount: '0xa94da8a7', cpuAt: '0x4bc7cbbd', balanceOf: '0x70a08231', ownerOf: '0x6352211e', name: '0x06fdde03', isOpened: '0x8b508494' };
+const SEL = { netlist: '0x3fc4be56', evalCircuit: '0x934d06ea', cpuCount: '0xa94da8a7', cpuAt: '0x4bc7cbbd', balanceOf: '0x70a08231', ownerOf: '0x6352211e', name: '0x06fdde03', isOpened: '0x8b508494' };
 
 /**
  * One Khasi client per page. Reads go through TapeKit's multi-node RPC: membership counts use
@@ -132,8 +133,9 @@ export class HubChangedError extends Error {
 // browser POSTs from most origins, so Khasi reads from the two independent operators directly.
 export const XLAYER_NODES = Object.freeze(['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com', 'https://xlayer.drpc.org']);
 
-export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = [] } = {}) {
+export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = [], membershipCircuit = null } = {}) {
   const extraHubs = acceptHubs.map(lower);
+  const rule = readMembershipCircuit(membershipCircuit);
   const chain = createTapeSendChain({ network: XLAYER_MAINNET, fetchImpl, rpcUrls });
   const rpc = chain.rpc;
   let processors = null; // [address] by processor number
@@ -167,6 +169,31 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
   }
 
   /**
+   * Runs Khasi's member/VIP rule. When the Khasi Membership circuit is taped out, the decision is
+   * the processor's own eval() on X Layer, after checking that the stored netlist is exactly
+   * MEMBERSHIP_NETLIST. Otherwise (or if that read fails) the same netlist is evaluated locally.
+   */
+  async function decideMembership(count, block) {
+    const local = membershipRule(count);
+    if (!rule) return { ...local, by: { onchain: false, reason: 'not-taped-out' } };
+    try {
+      const input = membershipInput(count).toString(16).padStart(2, '0');
+      const [stored, out] = await multicall([
+        { target: rule.processor, data: SEL.netlist + word(rule.id) },
+        { target: rule.processor, data: SEL.evalCircuit + word(rule.id) + word(0x40) + word(1) + input.padEnd(64, '0') },
+      ], block);
+      if (!stored.success || !out.success) throw new Error('circuit read failed');
+      const bytesOf = (d) => { const len = Number(BigInt('0x' + d.slice(66, 130))); return '0x' + d.slice(130, 130 + len * 2); };
+      if (bytesOf(stored.data).toLowerCase() !== MEMBERSHIP_NETLIST) throw new Error('netlist differs');
+      const outByte = parseInt(bytesOf(out.data).slice(2, 4) || '00', 16);
+      const chain = decodeMembershipOutput(outByte);
+      return { ...chain, by: { onchain: true, processor: rule.processor, id: rule.id, name: rule.name, block, agreesWithLocal: chain.member === local.member && chain.vip === local.vip } };
+    } catch (e) {
+      return { ...local, by: { onchain: false, reason: 'onchain-read-failed', processor: rule.processor, id: rule.id, name: rule.name } };
+    }
+  }
+
+  /**
    * Count the TapeOut circuits a wallet holds on X Layer (balanceOf on every registered processor).
    * Returns { count, vip, member, byProcessor: [{ cpu, address, balance }] }.
    */
@@ -185,7 +212,8 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
       const balance = BigInt(r.data.slice(0, 66));
       if (balance > 0n) { byProcessor.push({ cpu, address: list[cpu], balance: Number(balance) }); count += balance; }
     });
-    const value = { wallet: key, count: Number(count), member: count > 0n, vip: count >= BigInt(VIP_MIN_CIRCUITS), byProcessor, block };
+    const decided = await decideMembership(Number(count), block);
+    const value = { wallet: key, count: Number(count), member: decided.member, vip: decided.vip, decidedBy: decided.by, byProcessor, block };
     memberCache.set(key, { at: Date.now(), value });
     return value;
   }
@@ -388,7 +416,7 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
 
   const hubAllowance = (hub) => (hub && hub.expectedImplementation ? 'accepted' : hub && extraHubs.includes(lower(hub.implementation)) ? 'needs-ack' : 'blocked');
 
-  return { chain, rpc, hubAllowance, site, processorDirectory, processorCircuits, statusSnapshot, membership, findCircuits, resolve, identify, loadMailbox, loadSent, prepareSend, directTarget, receipt, trustStatus };
+  return { membershipCircuit: rule, chain, rpc, hubAllowance, site, processorDirectory, processorCircuits, statusSnapshot, membership, findCircuits, resolve, identify, loadMailbox, loadSent, prepareSend, directTarget, receipt, trustStatus };
 }
 
 export { endpointId, parseEndpointId, bytesToHex, hexToBytes };

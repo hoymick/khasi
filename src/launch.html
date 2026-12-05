@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#06070d">
+<title>Khasi launch · tape out on X Layer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2306070d'/%3E%3Cpath d='M18 14v36h9V36l13 14h12L34 30l17-16H39L27 27V14z' fill='white'/%3E%3Ccircle cx='49' cy='49' r='5' fill='%23c7ff00'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#06070d;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.12);--text:#f3f5f9;--muted:#9aa3b5;--lime:#c7ff00;--bad:#ff7a7a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,#1b2340 0,transparent 60%),radial-gradient(900px 500px at 110% 10%,#1d3315 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+main{max-width:760px;margin:0 auto;padding:32px 18px 80px}h1{font-size:30px;line-height:1.15;margin:8px 0 10px}h1 em{color:var(--lime);font-style:normal}.eyebrow{font-size:12px;letter-spacing:.14em;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 18px 16px;margin:14px 0;backdrop-filter:blur(14px)}
+.step{display:grid;grid-template-columns:34px 1fr;gap:12px}.num{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);font-weight:700}
+.step.done .num{background:var(--lime);color:#000;border-color:var(--lime)}.step.active{border-color:rgba(199,255,0,.55)}
+h3{margin:4px 0 4px;font-size:17px}p{margin:6px 0;color:var(--muted)}b,strong{color:var(--text)}
+button{font:inherit;font-weight:650;border:0;border-radius:999px;padding:10px 18px;background:var(--lime);color:#000;cursor:pointer;margin-top:8px}button:disabled{opacity:.4;cursor:not-allowed}button.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.cost{display:inline-block;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin-left:6px;color:var(--text)}
+.log{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;color:var(--muted);margin-top:8px}.log a{color:var(--lime)}
+.err{color:var(--bad)}.ok{color:var(--lime)}code,pre{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}pre{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;padding:12px;overflow:auto;color:var(--text)}
+.bar{height:6px;background:rgba(255,255,255,.08);border-radius:9px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;width:0;background:var(--lime);transition:width .3s}
+a{color:var(--lime)}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+</style></head><body><main>
+<div class="eyebrow">KHASI · LAUNCH ON X LAYER</div>
+<h1>Tape out <em>Khasi’s circuit</em> and put Khasi onchain.</h1>
+<p>Five steps, each one a transaction you approve in your own wallet. Khasi never holds your keys or your money. Every step is dry-run against X Layer first, so a step that would fail stops before your wallet opens. You can close this page and come back: progress is read from the chain.</p>
+<div class="card" id="summary"><p>Connect the wallet that will own the circuit. You need about <b>0.09 OKB</b> on X Layer (chain 196). Most of it (0.08 OKB) is TapeOut’s one-time container opening fee.</p><div class="row"><button id="connect">Connect wallet</button><span id="acct" class="log"></span></div></div>
+
+<div class="card step" id="s1"><div class="num">1</div><div><h3>Buy 23 NAND transistors <span class="cost" id="c1">≈0.0007 OKB</span></h3><p>The Khasi Membership circuit has 23 NAND gates. Tape-out burns one NAND transistor per gate. They are bought on <b>Genesis CPU X</b> (processor 101), an open processor on X Layer.</p><div id="b1"></div><div class="log" id="l1"></div></div></div>
+<div class="card step" id="s2"><div class="num">2</div><div><h3>Tape out the circuit <span class="cost" id="c2">0.0013 OKB</span></h3><p>Stores Khasi’s member/VIP rule onchain as a circuit NFT you own: 8 inputs (circuits held), 2 outputs (MEMBER, VIP).</p><div id="b2"></div><div class="log" id="l2"></div></div></div>
+<div class="card step" id="s3"><div class="num">3</div><div><h3>Open its container <span class="cost" id="c3">0.08 OKB</span></h3><p>Opens the circuit’s ERC-6551 account: one website and one messaging endpoint on X Layer. This fee goes to TapeOut.</p><div id="b3"></div><div class="log" id="l3"></div></div></div>
+<div class="card step" id="s4"><div class="num">4</div><div><h3>Publish Khasi on DeWEB <span class="cost" id="c4">gas only</span></h3><p>Uploads Khasi’s onchain edition into the container, 24 KB per transaction (about 14 approvals). Then anyone can open it as a <b>.tape</b> site.</p><div id="b4"></div><div class="bar"><i id="bar4"></i></div><div class="log" id="l4"></div></div></div>
+<div class="card step" id="s5"><div class="num">5</div><div><h3>Done: share it</h3><div id="b5"><p>Finish the steps above first.</p></div></div></div>
+
+<script>
+'use strict';
+const NETLIST = '__KHASI_NETLIST__';
+const N_IN = 8, N_OUT = 2, GATES = __KHASI_GATES__;
+const CHAIN = 196, CHAIN_HEX = '0xc4', AREA = 2;
+const FACTORY = '0x1f09daefa827f02cbb40967cc91b259763760761';
+const CPU_INDEX = 101, CPU = '0x73153e5fd2acac604d49d6ca9fea27b750718f22';
+const OPENER = '0x536add8f30f03b69f6fbf29d425a816a0dc50106';
+const SITE = '0xd6efb7adcc9c83dc4924ad56f6a8e4e969b9adb6';
+const BINDING = '0x68809fd2fb343aa57d0aeb7f33defe477c9666f9';
+const MULTICALL3 = '0xca11bde05977b3631167028862be2a173976ca11';
+const NODES = ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com'];
+const EXPLORER = 'https://www.oklink.com/xlayer';
+const CHUNK = 24000, PATH = 'index.html', CTYPE = 'text/html;charset=utf-8';
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const S = { transistors: '0x6fbd1719', mintPrice: '0x6817c76c', mint: '0x1b2ef1ca', balance1155: '0x00fdd58e', fee: '0xadfb2b69', nextId: '0x61b8ce8c', tapeout: '0x7bd3ac1d', ownerOf: '0x6352211e', netlist: '0x3fc4be56', openFee: '0xc57981b5', open: '0x0a0e5c9d', accountOf: '0x0c1905e5', isOpened: '0x8b508494', putFile: '0xfab2ed82', appendChunk: '0xe2b51347', fileInfo: '0x6c609107', read: '0xccaa7afb', cpuAt: '0x4bc7cbbd', isContainerLive: '0xdcca979e', bind: '0x69e292ce', monthlyFee: '0x8cfd3e40' };
+
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const word = (v) => BigInt(v).toString(16).padStart(64, '0');
+const pad32 = (h) => h.padEnd(Math.ceil(h.length / 64) * 64, '0');
+const hexOf = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+const encBytes = (h) => word(h.length / 2) + pad32(h);
+const encStr = (t) => encBytes(hexOf(new TextEncoder().encode(t)));
+const okb = (wei) => (Number(BigInt(wei)) / 1e18).toFixed(6).replace(/0+$/, '').replace(/\.$/, '') + ' OKB';
+// ABI head/tail encoding for a mix of static words and dynamic tails.
+function abi(sel, parts) {
+  let off = parts.length * 32, head = '', tail = '';
+  for (const p of parts) { if (p.dyn !== undefined) { head += word(off); tail += p.dyn; off += p.dyn.length / 2; } else head += p; }
+  return sel + head + tail;
+}
+const decBytes = (ret) => { const h = ret.slice(2); const o = Number(BigInt('0x' + h.slice(0, 64))) * 2; const n = Number(BigInt('0x' + h.slice(o, o + 64))); return h.slice(o + 64, o + 64 + n * 2); };
+
+let rid = 1;
+async function rpc(method, params) {
+  let last;
+  for (const url of NODES) {
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: rid++, method, params }) });
+      const j = await r.json();
+      if (j.error) { const e = new Error(revertText(j.error)); e.rpc = j.error; throw e; }
+      return j.result;
+    } catch (e) { last = e; if (e.rpc) throw e; }
+  }
+  throw last || new Error('X Layer nodes are unreachable.');
+}
+function revertText(err) {
+  const d = err && (err.data?.data || err.data);
+  if (typeof d === 'string' && d.startsWith('0x08c379a0')) { const len = parseInt(d.slice(74, 138), 16); try { return new TextDecoder().decode(Uint8Array.from(d.slice(138, 138 + len * 2).match(/../g).map((x) => parseInt(x, 16)))); } catch { /* fall through */ } }
+  if (typeof d === 'string' && d.startsWith('0x03dee4c5')) return 'not enough transistors';
+  return (err && err.message) || 'reverted';
+}
+const call = (to, data, from) => rpc('eth_call', [{ to, data, ...(from ? { from } : {}) }, 'latest']);
+const addrOf = (ret) => '0x' + ret.slice(-40).toLowerCase();
+
+// ---------- wallet ----------
+let wallet = null, account = null;
+function providers() { const list = []; if (window.okxwallet) list.push(window.okxwallet); if (window.ethereum) list.push(window.ethereum); return list; }
+async function connect() {
+  const p = providers()[0];
+  if (!p) { $('#acct').innerHTML = '<span class="err">No wallet found. Open this page in OKX Wallet, MetaMask or another browser wallet.</span>'; return; }
+  wallet = p;
+  const accts = await wallet.request({ method: 'eth_requestAccounts' });
+  account = String(accts[0]).toLowerCase();
+  await ensureChain();
+  wallet.on?.('accountsChanged', () => location.reload());
+  wallet.on?.('chainChanged', () => location.reload());
+  await refresh();
+}
+async function ensureChain() {
+  const id = await wallet.request({ method: 'eth_chainId' });
+  if (parseInt(id, 16) === CHAIN) return;
+  try { await wallet.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN_HEX }] }); }
+  catch (e) {
+    if (e.code !== 4902) throw e;
+    await wallet.request({ method: 'wallet_addEthereumChain', params: [{ chainId: CHAIN_HEX, chainName: 'X Layer', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: [NODES[0]], blockExplorerUrls: [EXPLORER] }] });
+  }
+}
+const txLink = (h) => `<a href="${EXPLORER}/tx/${h}" target="_blank" rel="noopener">${h.slice(0, 10)}…${h.slice(-6)} ↗</a>`;
+function remember(h, what) { try { const a = JSON.parse(localStorage.getItem('khasi-launch-txs') || '[]'); a.push({ h, what, at: Date.now() }); localStorage.setItem('khasi-launch-txs', JSON.stringify(a)); } catch { /* storage may be unavailable */ } }
+async function send(log, what, to, data, value = 0n) {
+  const tx = { from: account, to, data, value: '0x' + BigInt(value).toString(16) };
+  log(`Dry run: ${what}…`);
+  try { await rpc('eth_call', [tx, 'latest']); }
+  catch (e) { throw new Error(`Stopped before your wallet opened. X Layer says this would fail: ${e.message}`); }
+  log(`Confirm “${what}” in your wallet${value ? ` (${okb(value)} + gas)` : ' (gas only)'}…`);
+  const h = await wallet.request({ method: 'eth_sendTransaction', params: [tx] });
+  remember(h, what);
+  log(`Sent ${txLink(h)}. Waiting for X Layer…`);
+  for (let i = 0; i < 120; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const rc = await rpc('eth_getTransactionReceipt', [h]).catch(() => null);
+    if (rc) { if (rc.status !== '0x1') throw new Error(`Transaction failed onchain: ${h}`); log(`<span class="ok">Confirmed</span> in block ${parseInt(rc.blockNumber, 16).toLocaleString()} · ${txLink(h)}`); return rc; }
+  }
+  throw new Error(`Still waiting for ${h}. Reload this page in a minute; progress is read from the chain.`);
+}
+function logger(id) { const el = $(id); return (html) => { el.innerHTML += (el.innerHTML ? '\n' : '') + html; }; }
+
+// ---------- state, read from the chain ----------
+const st = {};
+async function refresh() {
+  $('#acct').textContent = account.slice(0, 6) + '…' + account.slice(-4);
+  const [bal, cpuAt] = await Promise.all([rpc('eth_getBalance', [account, 'latest']), call(FACTORY, S.cpuAt + word(CPU_INDEX))]);
+  if (addrOf(cpuAt) !== CPU) throw new Error('Genesis CPU X is not processor 101 on this chain. Stop and tell the Khasi team.');
+  st.balance = BigInt(bal);
+  st.T = addrOf(await call(CPU, S.transistors));
+  st.nand = BigInt(await call(st.T, S.balance1155 + word(account) + word(0)));
+  st.price = BigInt(await call(st.T, S.mintPrice));
+  st.tapeoutFee = BigInt(await call(CPU, S.fee));
+  st.openFee = BigInt(await call(OPENER, S.openFee));
+  st.circuit = await findCircuit();
+  if (st.circuit) {
+    st.container = addrOf(await call(OPENER, S.accountOf + word(CPU) + word(st.circuit)));
+    st.opened = BigInt(await call(OPENER, S.isOpened + word(CPU) + word(st.circuit))) === 1n;
+    st.name = `${st.circuit}.${AREA}.${CPU_INDEX}`;
+    if (st.opened) await siteState();
+  }
+  render();
+}
+async function findCircuit() {
+  let saved = null; try { saved = Number(localStorage.getItem('khasi-launch-circuit')) || null; } catch { /* none */ }
+  const isOurs = async (id) => {
+    try { if (addrOf(await call(CPU, S.ownerOf + word(id))) !== account) return false; return decBytes(await call(CPU, S.netlist + word(id))) === NETLIST.slice(2); } catch { return false; }
+  };
+  if (saved && await isOurs(saved)) return saved;
+  const next = Number(BigInt(await call(CPU, S.nextId)));
+  for (let id = next - 1; id >= Math.max(1, next - 40); id--) if (await isOurs(id)) { try { localStorage.setItem('khasi-launch-circuit', String(id)); } catch { /* none */ } return id; }
+  return null;
+}
+async function sitePayload() {
+  if (st.payload && st.payload.circuit === st.circuit) return st.payload;
+  const res = await fetch('/launch/khasi-deweb.html', { cache: 'no-store' });
+  if (!res.ok) throw new Error('Could not load Khasi’s onchain edition from this server.');
+  let html = await res.text();
+  const meta = JSON.stringify({ processor: CPU, id: st.circuit, name: st.name }).replace(/"/g, '&quot;');
+  if (!html.includes('<meta name="khasi-circuit" content="">')) throw new Error('The onchain edition has no circuit slot. Rebuild Khasi.');
+  html = html.replace('<meta name="khasi-circuit" content="">', `<meta name="khasi-circuit" content="${meta}">`);
+  const bytes = new TextEncoder().encode(html);
+  const sha = hexOf(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+  st.payload = { circuit: st.circuit, bytes, sha, chunks: Math.ceil(bytes.length / CHUNK) };
+  return st.payload;
+}
+async function siteState() {
+  const p = await sitePayload();
+  const info = await call(SITE, abi(S.fileInfo, [word(st.container), { dyn: encStr(PATH) }]));
+  const h = info.slice(2);
+  st.siteSha = h.slice(128, 192);
+  st.siteChunks = Number(BigInt('0x' + h.slice(256, 320)));
+  st.siteMatches = st.siteSha === p.sha;
+  st.published = st.siteMatches && st.siteChunks === p.chunks;
+  try { st.live = BigInt(await call(BINDING, S.isContainerLive + word(st.container))) === 1n; } catch { st.live = false; }
+}
+
+// ---------- steps ----------
+async function mintCost(n) {
+  // The transistor contract adds a small fixed fee to price × count; find the exact amount by dry run.
+  const data = S.mint + word(0) + word(n);
+  const ok = async (v) => { try { await rpc('eth_call', [{ from: account, to: st.T, data, value: '0x' + v.toString(16) }, 'latest', { [account]: { balance: '0x' + (10n ** 24n).toString(16) } }]); return true; } catch { return false; } };
+  let hi = st.price * n + 10n ** 16n;
+  if (!(await ok(hi))) throw new Error('Genesis CPU X is not selling transistors right now.');
+  let lo = 0n;
+  while (hi - lo > 10n ** 9n) { const m = (lo + hi) / 2n; if (await ok(m)) hi = m; else lo = m; }
+  return hi;
+}
+async function step1() {
+  const log = logger('#l1'); const need = BigInt(GATES) - st.nand;
+  const value = await mintCost(need);
+  log(`You need ${need} more NAND transistors: ${okb(value)}.`);
+  await send(log, `Buy ${need} NAND transistors`, st.T, S.mint + word(0) + word(need), value);
+}
+async function step2() {
+  const log = logger('#l2');
+  const data = S.tapeout + word(0x60) + word(N_IN) + word(N_OUT) + encBytes(NETLIST.slice(2));
+  const rc = await send(log, 'Tape out Khasi Membership', CPU, data, st.tapeoutFee);
+  const ev = rc.logs.find((l) => l.address.toLowerCase() === CPU && l.topics[0] === TRANSFER && ('0x' + l.topics[2].slice(26)).toLowerCase() === account);
+  if (ev) { const id = Number(BigInt(ev.topics[3])); try { localStorage.setItem('khasi-launch-circuit', String(id)); } catch { /* none */ } log(`Your circuit is <b>#${id}</b>: <b>${id}.${AREA}.${CPU_INDEX}</b>.`); }
+}
+async function step3() {
+  const log = logger('#l3');
+  await send(log, `Open container of ${st.name}`, OPENER, S.open + word(CPU) + word(st.circuit), st.openFee);
+}
+async function step4() {
+  const log = logger('#l4'); const p = await sitePayload();
+  log(`Uploading ${p.bytes.length.toLocaleString()} bytes in ${p.chunks} transactions. SHA-256 ${p.sha.slice(0, 16)}…`);
+  const chunkHex = (i) => hexOf(p.bytes.subarray(i * CHUNK, Math.min(p.bytes.length, (i + 1) * CHUNK)));
+  let start = st.siteMatches && st.siteChunks > 0 ? st.siteChunks : 0;
+  if (start === 0) {
+    await send(log, `Upload part 1 of ${p.chunks}`, SITE, abi(S.putFile, [word(st.container), { dyn: encStr(PATH) }, { dyn: encStr(CTYPE) }, p.sha, { dyn: encBytes(chunkHex(0)) }]));
+    start = 1;
+  } else log(`Resuming at part ${start + 1}.`);
+  for (let i = start; i < p.chunks; i++) {
+    $('#bar4').style.width = Math.round((i / p.chunks) * 100) + '%';
+    await send(log, `Upload part ${i + 1} of ${p.chunks}`, SITE, abi(S.appendChunk, [word(st.container), { dyn: encStr(PATH) }, word(i), { dyn: encBytes(chunkHex(i)) }]));
+  }
+  $('#bar4').style.width = '100%';
+  log('Checking the stored file against your copy…');
+  const stored = decBytes(await call(SITE, abi(S.read, [word(st.container), { dyn: encStr(PATH) }])));
+  const storedSha = hexOf(new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(stored.match(/../g) || [], (x) => parseInt(x, 16)))));
+  if (storedSha !== p.sha) throw new Error('The stored file does not match. Reload and run this step again.');
+  log('<span class="ok">The site on X Layer matches byte for byte.</span>');
+  await siteState();
+  if (!st.live) {
+    const fee = BigInt(await call(BINDING, S.monthlyFee));
+    await send(log, `Activate ${st.name}`, BINDING, abi(S.bind, [{ dyn: encStr(st.name) }, word(st.container), word(120)]), fee * 120n);
+  }
+}
+
+// ---------- rendering ----------
+function button(id, label, fn, enabled) {
+  $(id).innerHTML = `<button ${enabled ? '' : 'disabled'}>${label}</button>`;
+  const b = $(id + ' button');
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await fn(); } catch (e) { const el = $(id.replace('#b', '#l')); el.innerHTML += (el.innerHTML ? '\n' : '') + `<span class="err">${esc(e.message || e)}</span>`; }
+    try { await refresh(); } catch (e) { $('#acct').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  };
+}
+function mark(n, done, active) { const el = $('#s' + n); el.classList.toggle('done', done); el.classList.toggle('active', active); }
+function render() {
+  $('#connect').hidden = true;
+  $('#acct').innerHTML = `${account.slice(0, 6)}…${account.slice(-4)} · ${okb(st.balance)} on X Layer`;
+  const d1 = st.nand >= BigInt(GATES) || !!st.circuit, d2 = !!st.circuit, d3 = !!st.opened, d4 = !!st.published && !!st.live;
+  $('#c1').textContent = '≈' + okb(st.price * BigInt(GATES) + 66n * 10n ** 13n);
+  $('#c2').textContent = okb(st.tapeoutFee); $('#c3').textContent = okb(st.openFee);
+  mark(1, d1, !d1); mark(2, d2, d1 && !d2); mark(3, d3, d2 && !d3); mark(4, d4, d3 && !d4); mark(5, d4, false);
+  if (d1) $('#b1').innerHTML = `<p class="ok">${st.circuit ? 'Used for your circuit.' : `You hold ${st.nand} NAND transistors.`}</p>`; else button('#b1', 'Buy transistors', step1, true);
+  if (d2) $('#b2').innerHTML = `<p class="ok">Taped out: <b>${esc(st.name)}</b> (Genesis CPU X #${st.circuit}).</p>`; else button('#b2', 'Tape out', step2, d1);
+  if (d3) $('#b3').innerHTML = `<p class="ok">Opened. Container <code>${esc(st.container)}</code></p>`; else button('#b3', 'Open container', step3, d2);
+  if (d4) { $('#b4').innerHTML = '<p class="ok">Published and activated.</p>'; $('#bar4').style.width = '100%'; }
+  else button('#b4', st.siteMatches && st.siteChunks ? 'Resume upload' : st.published ? 'Activate site' : 'Publish Khasi', step4, d3);
+  if (d4) {
+    const cfg = JSON.stringify({ processor: CPU, id: st.circuit, name: st.name });
+    $('#b5').innerHTML = `<p>Khasi is on X Layer as <b>${esc(st.name)}.tape</b>.</p>
+      <p><a href="https://${st.circuit}-${AREA}-${CPU_INDEX}.tapekit.org" target="_blank" rel="noopener">Open ${esc(st.name)}.tape through the TapeKit gateway ↗</a></p>
+      <p><b>Last two things:</b></p>
+      <p>1. Send this line to the Khasi team so the main app switches its VIP rule to your circuit:</p><pre id="cfg">"membershipCircuit": ${esc(cfg)}</pre><button class="ghost" id="copycfg">Copy</button>
+      <p>2. Make Khasi’s first real onchain post: open Khasi → Settings → link this wallet → pick <b>${esc(st.name)}</b> → Onchain Square → post.</p>`;
+    $('#copycfg').onclick = () => navigator.clipboard?.writeText(`"membershipCircuit": ${cfg}`).then(() => { $('#copycfg').textContent = 'Copied ✓'; });
+  }
+  if (st.balance < 9n * 10n ** 16n && !d3) $('#acct').innerHTML += ` <span class="err">· top up to about 0.09 OKB first</span>`;
+}
+$('#connect').onclick = () => connect().catch((e) => { $('#acct').innerHTML = `<span class="err">${esc(e.message || e)}</span>`; });
+</script></main></body></html>

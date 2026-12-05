@@ -2,12 +2,20 @@ import {
   createKhasi, BOARDS, boardEndpoint, CHAIN_ID, CHAIN_HEX, EXPLORER, VIP_MIN_CIRCUITS, BODY_MAX_BYTES,
   isAddress, checksum, parseTapeName, HubChangedError, endpointId, parseEndpointId, TAPESEND_SOURCE,
 } from './social.js';
+import { readMembershipCircuit } from './membership.js';
 import { createWalletSession } from './wallet-session.js';
 import { SPACES, spaceBySlug } from './spaces.js';
 
 // Extra X Layer hub implementations the operator allows after an explicit user warning (see README, "Hub status").
 const ACCEPT_HUBS = typeof KHASI_ACCEPT_HUBS !== 'undefined' ? KHASI_ACCEPT_HUBS : [];
-const khasi = createKhasi({ acceptHubs: ACCEPT_HUBS });
+// The onchain (DeWEB) edition has no server: no accounts, only the pages that read X Layer directly.
+const DEWEB = typeof KHASI_EDITION !== 'undefined' && KHASI_EDITION === 'deweb';
+const FULL_APP = 'https://khasi.hoymick240.workers.dev/';
+// The membership circuit comes from khasi.config.json at build time, or, in a DeWEB copy uploaded by
+// the launch page, from <meta name="khasi-circuit"> (the launch page fills it in before upload).
+const metaCircuit = (() => { try { const c = document.querySelector('meta[name="khasi-circuit"]')?.content; return c ? readMembershipCircuit(JSON.parse(c)) : null; } catch { return null; } })();
+const MEMBERSHIP_CIRCUIT = (typeof KHASI_MEMBERSHIP_CIRCUIT !== 'undefined' && KHASI_MEMBERSHIP_CIRCUIT) || metaCircuit;
+const khasi = createKhasi({ acceptHubs: ACCEPT_HUBS, membershipCircuit: MEMBERSHIP_CIRCUIT });
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const app = $('#app'), dialog = $('#dialog');
@@ -37,6 +45,7 @@ async function api(method, path, body) {
 }
 let notes = 0;
 async function loadMe() {
+  if (DEWEB) { me = null; meLoaded = true; accountLabel(); return; }
   try { const r = await api('GET', '/api/me'); me = r.user; unread = r.unread || 0; notes = r.notifications || 0; } catch { me = null; unread = 0; notes = 0; }
   meLoaded = true; accountLabel();
 }
@@ -46,6 +55,7 @@ function accountLabel() {
   const dot = (id, n) => { const d = $(id + ' .dot'); if (d) { d.hidden = !n; d.textContent = n > 9 ? '9+' : n || ''; } };
   dot('#tb-messages', me ? unread : 0); dot('#tb-notes', me ? notes : 0);
   for (const id of ['#tb-messages', '#tb-notes']) { const x = $(id); if (x) x.hidden = !me; }
+  if (DEWEB && b) b.hidden = true;
 }
 
 // ---------- wallet discovery and session (same flow as the original Khasi) ----------
@@ -163,11 +173,17 @@ function gate(vip = false) {
 function bindGate() { if ($('#retry-member')) $('#retry-member').onclick = () => loadMembership({ fresh: true }); }
 
 // ---------- wallet UI ----------
+function ruleText(by) {
+  const c = MEMBERSHIP_CIRCUIT;
+  if (by?.onchain) return `Decided onchain by circuit <button class="textbtn" data-tape="${esc(c.name || '')}">${esc(c.name ? c.name + '.tape' : '#' + c.id)}</button> (Khasi Membership), using its eval() on X Layer.`;
+  if (c) return 'Decided by the Khasi Membership circuit’s netlist, run locally because the X Layer read did not go through.';
+  return 'Decided by the Khasi Membership netlist (23 NAND gates), run locally. It moves onchain once the circuit is taped out.';
+}
 function walletOptions() {
   if (address) {
     walletPickerOpen = false;
     modal(`<div class="eyebrow">YOUR MEMBERSHIP CARD</div><h2>${member?.vip ? 'VIP member' : member?.member ? 'Member' : 'Your wallet'}</h2><p class="break">${esc(address)}</p>
-      ${member ? `<div class="balance-grid"><div><small>TapeOut circuits on X Layer</small><strong>${member.count}</strong></div><div><small>Status</small><strong>${member.vip ? 'VIP ✦' : member.member ? 'Member ✓' : 'Not a holder'}</strong></div></div>` : '<p>Checking your circuits…</p>'}
+      ${member ? `<div class="balance-grid"><div><small>TapeOut circuits on X Layer</small><strong>${member.count}</strong></div><div><small>Status</small><strong>${member.vip ? 'VIP ✦' : member.member ? 'Member ✓' : 'Not a holder'}</strong></div></div><p class="service-note">${ruleText(member.decidedBy)}</p>` : '<p>Checking your circuits…</p>'}
       ${circuits.length ? `<p>Your circuits: ${circuits.slice(0, 12).map((c) => `<button class="textbtn" data-tape="${esc(c.name)}">${esc(c.label)}</button>`).join(' · ')}${circuits.length > 12 ? ' …' : ''}</p>` : ''}
       <button class="btn fullwidth" id="recheck">Recheck circuits ↻</button><button class="wallet-option" id="wallet-reauthorize">Refresh wallet permissions ↗</button><button class="wallet-option" id="disconnect">Disconnect</button>`);
     $('#recheck').onclick = () => { dialog.close(); void loadMembership({ fresh: true }); toast('Rechecking your circuits…'); };
@@ -957,9 +973,11 @@ async function statusPage(version) {
       row(s.factory.circuitsIntact, 'Circuit code unchanged', s.factory.circuitsIntact ? 'Circuits still run the reviewed implementation, so holders and keys can’t be faked by swapping it.' : 'Circuit code changed: TAP-10 says messaging must stop.'),
       row(s.factory.frozen, 'Processors frozen', s.factory.frozen ? 'Processor code is frozen: nobody can change already-built processors.' : 'Processor code can still be changed by the factory owner.'),
       row(s.factory.inEffect, 'Factory sealed', s.factory.inEffect ? 'The factory is sealed too.' : 'The factory itself is still upgradeable, so its owner could change how processors are registered.'),
+      row(MEMBERSHIP_CIRCUIT ? true : null, 'Khasi’s own circuit', MEMBERSHIP_CIRCUIT ? `Who is a member and who is VIP is decided by <button class="textbtn" data-tape="${esc(MEMBERSHIP_CIRCUIT.name || '')}">${esc(MEMBERSHIP_CIRCUIT.name ? MEMBERSHIP_CIRCUIT.name + '.tape' : 'circuit #' + MEMBERSHIP_CIRCUIT.id)}</button>, the Khasi Membership circuit: 23 NAND gates taped out on X Layer. Khasi checks its stored netlist byte for byte, then calls its eval().` : 'Who is a member and who is VIP is decided by the Khasi Membership circuit: 23 NAND gates in TapeOut’s netlist format. Until it is taped out, Khasi runs that exact netlist locally.'),
       row(null, 'Processors on X Layer', `${s.processors} processors registered by the factory. Read at block ${Number(s.block).toLocaleString()}.`),
       row(null, 'Official TapeSend web client', 'TAP-10 allows private-message keys only on www.tapesend.com. On 4 Dec 2026 that domain was a parked “for sale” page, so Khasi never links there and never asks for that signature.'),
     ].join('');
+    bind();
   } catch (e) { if (version === routeID) $('#status').innerHTML = `<div class="info-box">${esc(errorText(e))}</div>`; }
 }
 // ---------- popovers: account menu and notifications ----------
@@ -995,11 +1013,19 @@ function accountMenu(anchor) {
 function layout(view, version) {
   const shell = $('#shell'), home = view === 'home' || view === '';
   const showLeft = !!me, showRight = !!me && home;
-  shell.className = 'shell' + (showLeft ? ' with-left' : '') + (showRight ? ' with-right' : '') + (!me && home ? ' landing' : '');
+  shell.className = 'shell' + (showLeft ? ' with-left' : '') + (showRight ? ' with-right' : '') + (!me && home && !DEWEB ? ' landing' : '');
   $('#leftbar').innerHTML = showLeft ? leftbarHTML() : '';
   $('#rightbar').innerHTML = '';
   if (showLeft) { bindPosts($('#leftbar')); $$('#leftbar [data-view]').forEach((b) => { b.onclick = () => navigate(b.dataset.view); }); $$('#leftbar [data-tape]').forEach((b) => { b.onclick = () => navigate('tape=' + b.dataset.tape); }); if ($('#about')) $('#about').onclick = showAbout; }
   if (showRight) void rightbarHTML(version).then((html) => { if (html === null || version !== routeID) return; $('#rightbar').innerHTML = html; bindFollowButtons($('#rightbar')); bindPosts($('#rightbar')); $$('#rightbar [data-view]').forEach((b) => { b.onclick = () => navigate(b.dataset.view); }); });
+}
+const SERVER_VIEWS = new Set(['home', 'search', 'login', 'register', 'settings', 'messages', 'post', 'u', 'communities', 'c', 'me', 'feed-following', 'feed-vip']);
+function dewebHome() {
+  const c = MEMBERSHIP_CIRCUIT;
+  app.innerHTML = `<section class="page narrow"><div class="eyebrow"><span class="small-dot"></span> KHASI · ONCHAIN EDITION</div><h1>Served from <em>X Layer.</em></h1>
+    <p class="page-intro">You are reading Khasi from TapeOut DeWEB. This page’s bytes are stored onchain${c?.name ? ` in the container of circuit <button class="textbtn" data-tape="${esc(c.name)}">${esc(c.name)}.tape</button>` : ' in a TapeOut circuit container'}, and every read below goes straight to X Layer nodes. No Khasi server is involved.</p>
+    <div class="buttons"><button class="btn" data-view="explore">Explore TapeOut</button><button class="btn secondary" data-view="square">Onchain Square</button><button class="btn secondary" data-view="lounge">VIP Lounge</button><button class="btn secondary" data-view="status">TapeOut status</button></div>
+    <div class="info-box" style="margin-top:24px"><h3 style="margin-bottom:8px">Want the full social app?</h3><p>Accounts, profiles, communities and messages live on the full Khasi app, which needs a server. <a class="textlink" href="${FULL_APP}" target="_blank" rel="noopener">Open Khasi ↗</a></p></div></section>`;
 }
 async function route() {
   const version = ++routeID, hash = location.hash.slice(1) || 'home';
@@ -1012,7 +1038,8 @@ async function route() {
   $$('nav .nav').forEach((b) => b.classList.toggle('active', b.dataset.view === section || (section === 'me' && b.dataset.view === 'me')));
   layout(view, version);
   try {
-    if (hash === 'square') await boardPage('square', version);
+    if (DEWEB && SERVER_VIEWS.has(view)) dewebHome();
+    else if (hash === 'square') await boardPage('square', version);
     else if (hash === 'lounge') await boardPage('lounge', version);
     else if (hash === 'inbox' || hash.startsWith('inbox=')) await inboxPage(decodeURIComponent(hash.slice(6)), version);
     else if (hash.startsWith('tape=')) await tapePage(hash.slice(5), version);
