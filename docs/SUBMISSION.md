@@ -8,9 +8,9 @@
 | **Circuit owner** | `0xa6add5e1448523563fa9505486a3c9698533b676` ([explorer](https://www.oklink.com/xlayer/address/0xa6add5e1448523563fa9505486a3c9698533b676)) |
 | **Circuit container** | `0x72b48a90a929339e62fd1333e3a16ae9c392933e` (opened and live) |
 | **First onchain post** | "Gm from Khasi's own circuit 13.2.101", block 77,718,702, tx [`0x38103ea2…1f89256`](https://www.oklink.com/xlayer/tx/0x38103ea22dfd47e701c173800bc7f5ae9e7adae040d689a91f827a4801f89256) |
-| **Repository** | https://github.com/hoymick/khasi (private; access for judges on request) |
-
-**Demo video (2:40):** https://www.youtube.com/watch?v=Yw5-0Fuwg0g
+| **Repository** | https://github.com/hoymick/khasi (public) |
+| **Demo video (2:40)** | https://www.youtube.com/watch?v=Yw5-0Fuwg0g |
+| **X** | [@Khasiontape](https://x.com/Khasiontape) |
 
 ## In one paragraph
 
