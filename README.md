@@ -10,7 +10,7 @@ Free to join with a username and password. TapeOut runs through everything: your
 | **Circuit owner** | [`0xa6add5e1448523563fa9505486a3c9698533b676`](https://www.oklink.com/xlayer/address/0xa6add5e1448523563fa9505486a3c9698533b676) |
 | **Container** | [`0x72b48a90a929339e62fd1333e3a16ae9c392933e`](https://www.oklink.com/xlayer/address/0x72b48a90a929339e62fd1333e3a16ae9c392933e) |
 | **X** | [@Khasiontape](https://x.com/Khasiontape) |
-| **Demo video** | 2:40 walkthrough, linked in the submission form (YouTube, unlisted) |
+| **Demo video** | [Watch the 2:40 demo on YouTube](https://www.youtube.com/watch?v=Yw5-0Fuwg0g) |
 
 Built for **X Layer TapeOut Accelerate** (Build X Series). The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 

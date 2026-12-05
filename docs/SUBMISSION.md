@@ -10,6 +10,8 @@
 | **First onchain post** | "Gm from Khasi's own circuit 13.2.101", block 77,718,702, tx [`0x38103ea2…1f89256`](https://www.oklink.com/xlayer/tx/0x38103ea22dfd47e701c173800bc7f5ae9e7adae040d689a91f827a4801f89256) |
 | **Repository** | https://github.com/hoymick/khasi (private; access for judges on request) |
 
+**Demo video (2:40):** https://www.youtube.com/watch?v=Yw5-0Fuwg0g
+
 ## In one paragraph
 
 Khasi is a free social app, laid out like Facebook, built around TapeOut. Anyone can join with a username and password: no wallet, no gas, no seed phrase. Then TapeOut becomes the fabric of the app. Your circuit is your badge. Who counts as a member or VIP is decided onchain by Khasi's own taped-out circuit. Every TapeOut processor has a community. `.tape` names in posts turn into live cards. Posts can be published onchain through TapeSend. Friends can pay each other in OKB or stablecoins right in chat, verified on X Layer. And Khasi itself is hosted on TapeOut's DeWEB as `13.2.101.tape`.
