@@ -426,3 +426,10 @@ footer{display:none}
 .follow-list{max-height:60vh;overflow:auto;margin-top:14px}
 .follow-row{display:flex;align-items:center;gap:10px}.follow-row .row-item{flex:1;min-width:0}
 .follow-mini{padding:8px 14px;font-size:14px;flex:none}
+
+/* Message requests and payment requests. */
+.dm-tabs{margin:18px 0 4px}.dm-note{margin:6px 0 12px}
+.dm-request{border-color:#4a3a7a;background:#16122a;margin-bottom:12px}.dm-request p{font-size:14px;line-height:1.6;color:#ddd}.dm-request .buttons{margin-top:12px;flex-wrap:wrap}
+.bubble.pay.req{background:linear-gradient(150deg,rgba(255,184,107,.22),rgba(24,18,10,.7));border-color:rgba(255,184,107,.5)}
+.bubble.pay.req.mine{background:linear-gradient(150deg,rgba(199,255,0,.16),rgba(20,24,10,.7));border-color:rgba(199,255,0,.4)}
+.pay-req-btn{margin-top:10px;width:100%;padding:11px 14px;font-size:15px}

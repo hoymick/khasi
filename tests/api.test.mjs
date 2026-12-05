@@ -5,7 +5,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 import { createD1 } from './helpers/d1.mjs';
 import { handleApi, COOKIE, hashPassword } from '../src/api.js';
 import { personalMessageHash } from '../src/vendor/tapekit/send/module/src/keys.js';
-import { buildPublicPayload, boardEndpoint, HUB } from '../src/social.js';
+import { buildPublicPayload, boardEndpoint, HUB, TESTNET_TOKENS } from '../src/social.js';
 import { encodeCall } from '../src/vendor/tapekit/kernel/src/abi.js';
 
 const ORIGIN = 'https://khasi.test';
@@ -154,7 +154,7 @@ test('direct messages: send, thread, unread counts, privacy', async () => {
   for (const [x, n] of [[a, 'amy'], [b, 'bob'], [c, 'cyd']]) await x.post('/api/register', { username: n, password: 'longenough' });
   assert.equal((await a.post('/api/messages/bob', { body: 'hey bo' })).status, 201);
   assert.equal((await a.post('/api/messages/amy', { body: 'me' })).status, 400);
-  assert.equal((await b.get('/api/me')).data.unread, 1);
+  { const d = (await b.get('/api/me')).data; assert.equal(d.unread + d.requests, 1); }
   const convos = await b.get('/api/messages');
   assert.equal(convos.data.conversations[0].user.username, 'amy');
   assert.equal(convos.data.conversations[0].unread, 1);
@@ -427,9 +427,75 @@ test('test-money payments are checked on X Layer testnet, labelled, and kept apa
   for (const n of ['amy', 'bob']) await env.DB.prepare('UPDATE users SET wallet = ? WHERE username = ?').bind(W[n], n).run();
   const r = await a.post('/api/messages/bob/payment', { tx: TX, note: 'try it', network: 'testnet' });
   assert.equal(r.status, 201);
-  assert.deepEqual(seen[0], [TX, W.amy, W.bob, { nativeOnly: true }]);
+  assert.deepEqual(seen[0], [TX, W.amy, W.bob, { tokens: TESTNET_TOKENS }]);
   assert.equal(r.data.message.payment.network, 'testnet');
   assert.equal(r.data.message.payment.display, '0.01');
   assert.equal((await a.post('/api/messages/bob/payment', { tx: TX, network: 'testnet' })).status, 409);
   assert.equal((await b.get('/api/messages')).data.conversations[0].last.body, '💸 0.01 test OKB · try it');
+});
+
+test('message requests: strangers land in Requests until accepted; declining hides until they write again', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), c = client(env);
+  for (const [x, n] of [[a, 'ann'], [b, 'ben'], [c, 'cat']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  await b.post('/api/messages/ann', { body: 'hi ann, from a stranger' });
+  let list = (await a.get('/api/messages')).data.conversations;
+  assert.equal(list.length, 1); assert.equal(list[0].request, true);
+  let meR = (await a.get('/api/me')).data; assert.equal(meR.unread, 0); assert.equal(meR.requests, 1);
+  assert.equal((await a.get('/api/messages/ben')).data.request, true);
+  // the sender never sees their own chat as a request
+  assert.equal((await b.get('/api/messages')).data.conversations[0].request, false);
+  // accept
+  assert.equal((await a.post('/api/messages/ben/accept')).status, 200);
+  assert.equal((await a.get('/api/messages')).data.conversations[0].request, false);
+  assert.equal((await a.get('/api/messages/ben')).data.request, false);
+  // following someone means their messages are never requests
+  await a.post('/api/users/cat/follow', { follow: true });
+  await c.post('/api/messages/ann', { body: 'hello from cat' });
+  assert.equal((await a.get('/api/messages')).data.conversations.find((x) => x.user.username === 'cat').request, false);
+  // decline hides, and a new message brings it back as a request
+  const env2 = envWith(); const x = client(env2), y = client(env2);
+  await x.post('/api/register', { username: 'xen', password: 'longenough' }); await y.post('/api/register', { username: 'yas', password: 'longenough' });
+  await y.post('/api/messages/xen', { body: 'buy my stuff' });
+  assert.equal((await x.post('/api/messages/yas/decline')).status, 200);
+  assert.equal((await x.get('/api/messages')).data.conversations.length, 0);
+  assert.equal((await x.get('/api/me')).data.requests, 0);
+  await y.post('/api/messages/xen', { body: 'hello again' });
+  list = (await x.get('/api/messages')).data.conversations;
+  assert.equal(list.length, 1); assert.equal(list[0].request, true);
+  // replying counts as accepting
+  await x.post('/api/messages/yas', { body: 'ok, hi' });
+  assert.equal((await x.get('/api/messages')).data.conversations[0].request, false);
+});
+
+test('payment requests: a card with the amount, only from a linked wallet, checked amounts', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env);
+  for (const [x, n] of [[a, 'amy'], [b, 'bob']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  assert.equal((await a.post('/api/messages/bob/request', { symbol: 'OKB', amount: '1' })).status, 400);
+  await env.DB.prepare('UPDATE users SET wallet = ? WHERE username = ?').bind('0x' + 'a'.repeat(40), 'amy').run();
+  const r = await a.post('/api/messages/bob/request', { symbol: 'USDC', amount: '2.5', note: 'lunch', network: 'testnet' });
+  assert.equal(r.status, 201);
+  assert.deepEqual(r.data.message.payreq, { symbol: 'USDC', amount: '2.5', to: '0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa', network: 'testnet' });
+  assert.equal((await b.get('/api/messages')).data.conversations[0].last.body, '🧾 Requested 2.5 test USDC · lunch');
+  const t = (await b.get('/api/messages/amy')).data;
+  assert.equal(t.messages[0].kind, 'payreq');
+  assert.deepEqual(t.testTokens.map((x) => x.symbol), ['OKB', 'USDC']);
+  assert.equal((await a.post('/api/messages/bob/request', { symbol: 'USDT', amount: '1', network: 'testnet' })).status, 400);
+  assert.equal((await a.post('/api/messages/bob/request', { symbol: 'USDC', amount: '0' })).status, 400);
+  assert.equal((await a.post('/api/messages/bob/request', { symbol: 'USDC', amount: '1.1234567' })).status, 400);
+  assert.equal((await a.post('/api/messages/bob/request', { symbol: 'OKB', amount: 'abc' })).status, 400);
+});
+
+test('followers list says who follows you back', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), c = client(env);
+  for (const [x, n] of [[a, 'ann'], [b, 'ben'], [c, 'cat']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  await b.post('/api/users/ann/follow', { follow: true });
+  await c.post('/api/users/ann/follow', { follow: true });
+  await a.post('/api/users/cat/follow', { follow: true });
+  const f = (await a.get('/api/users/ann/followers')).data.users;
+  const ben = f.find((u) => u.username === 'ben'), cat = f.find((u) => u.username === 'cat');
+  assert.equal(ben.followsYou, true); assert.equal(ben.isFollowing, false);
+  assert.equal(cat.followsYou, true); assert.equal(cat.isFollowing, true);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createKhasi, PAY_TOKENS } from '../src/social.js';
+import { createKhasi, PAY_TOKENS, TESTNET_TOKENS } from '../src/social.js';
 
 const A = '0x' + 'a'.repeat(40), B = '0x' + 'b'.repeat(40), C = '0x' + 'c'.repeat(40);
 const USDT0 = PAY_TOKENS.find((t) => t.symbol === 'USD₮0').address;
@@ -39,4 +39,12 @@ test('failed, foreign, unknown and unconfirmed transactions are refused', async 
   await assert.rejects(k.verifyPayment(H(6), A, B), /not a transfer Khasi supports/);
   await assert.rejects(k.verifyPayment(H(7), A, B), (e) => e.pending === true);
   await assert.rejects(k.verifyPayment('0x12', A, B), /Bad transaction hash/);
+});
+
+test('testnet USDC is accepted only from the testnet token list', async () => {
+  const USDC_T = TESTNET_TOKENS.find((t) => t.symbol === 'USDC').address;
+  const h = '0x' + '7'.repeat(64);
+  txs[h] = { tx: { from: A, to: USDC_T, value: '0x0', chainId: '0xc4' }, rc: { status: '0x1', blockNumber: '0x20', logs: [{ address: USDC_T, topics: [TRANSFER, topic(A), topic(B)], data: '0x' + (2_500_000).toString(16).padStart(64, '0') }] } };
+  assert.deepEqual(await k.verifyPayment(h, A, B, { tokens: TESTNET_TOKENS }), { symbol: 'USDC', decimals: 6, amount: '2500000', block: 32 });
+  await assert.rejects(k.verifyPayment(h, A, B), /not a transfer Khasi supports/);
 });

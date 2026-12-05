@@ -43,10 +43,10 @@ async function api(method, path, body) {
   if (!res.ok) { const e = new Error(data.error || 'Request failed.'); e.status = res.status; throw e; }
   return data;
 }
-let notes = 0;
+let notes = 0, dmRequests = 0;
 async function loadMe() {
   if (DEWEB) { me = null; meLoaded = true; accountLabel(); return; }
-  try { const r = await api('GET', '/api/me'); me = r.user; unread = r.unread || 0; notes = r.notifications || 0; } catch { me = null; unread = 0; notes = 0; }
+  try { const r = await api('GET', '/api/me'); me = r.user; unread = r.unread || 0; dmRequests = r.requests || 0; notes = r.notifications || 0; } catch { me = null; unread = 0; notes = 0; }
   meLoaded = true; accountLabel();
 }
 function accountLabel() {
@@ -702,7 +702,7 @@ function leftbarHTML() {
   const t = me.tapeout;
   const item = (view, icon, label, cls = '') => `<button class="lb-item ${cls}" data-view="${view}"><span class="lb-icon">${icon}</span>${label}</button>`;
   return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${face(me)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
-    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread ? ` <b class="badge count">${unread}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
+    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread + dmRequests ? ` <b class="badge count">${unread + dmRequests}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
     <hr><h4>Communities</h4>${SPACES.map((sp) => `<button class="lb-item" data-space="${sp.slug}"><span class="lb-icon space-mini" style="--h:${sp.hue}">${sp.emoji}</span>${esc(sp.name)}</button>`).join('')}
     <hr><h4>Your TapeOut</h4>${t?.circuit ? `<button class="lb-item" data-tape="${esc(t.circuit.name)}"><span class="lb-icon chip-icon">⛓</span>${esc(t.circuit.label)}</button>` : ''}${t ? item('lounge', '🌙', 'Onchain VIP Lounge') + item('inbox', '📮', 'Circuit inbox') : item('settings', '🔗', 'Link your TapeOut wallet')}
     <p class="lb-foot"><button class="textlink" id="about">About Khasi</button> · <a class="textlink" href="https://github.com/TapeOutProtocol/TapeKit" target="_blank" rel="noopener">Built on TapeKit</a> · X Layer</p>`;
@@ -791,12 +791,12 @@ async function userPage(username, version) {
   app.innerHTML = '<section class="page"><p class="page-intro">Loading profile…</p></section>';
   const { user: u } = await api('GET', `/api/users/${encodeURIComponent(username)}`);
   if (version !== routeID) return;
-  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b>${u.comments || 0}</b> comments</span><button class="stat-link" data-list="followers"><b id="followers">${u.followers}</b> followers</button><button class="stat-link" data-list="following"><b>${u.following}</b> following</button><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><div class="feed-tabs profile-tabs"><button class="filter active" data-ptab="posts">Posts</button><button class="filter" data-ptab="comments">Comments</button></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
+  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : u.followsYou ? 'Follow back' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b>${u.comments || 0}</b> comments</span><button class="stat-link" data-list="followers"><b id="followers">${u.followers}</b> followers</button><button class="stat-link" data-list="following"><b>${u.following}</b> following</button><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><div class="feed-tabs profile-tabs"><button class="filter active" data-ptab="posts">Posts</button><button class="filter" data-ptab="comments">Comments</button></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
   bind();
   $$('[data-dm]').forEach((b) => { b.onclick = () => navigate('messages=' + b.dataset.dm); });
   if ($('#follow')) $('#follow').onclick = async () => {
     const b = $('#follow'), on = b.textContent !== 'Following';
-    try { await api('POST', `/api/users/${encodeURIComponent(u.username)}/follow`, { follow: on }); b.textContent = on ? 'Following' : 'Follow'; b.classList.toggle('secondary', on); $('#followers').textContent = Number($('#followers').textContent) + (on ? 1 : -1); } catch (e) { toast(e.message); }
+    try { await api('POST', `/api/users/${encodeURIComponent(u.username)}/follow`, { follow: on }); b.textContent = on ? 'Following' : u.followsYou ? 'Follow back' : 'Follow'; b.classList.toggle('secondary', on); $('#followers').textContent = Number($('#followers').textContent) + (on ? 1 : -1); } catch (e) { toast(e.message); }
   };
   $$('[data-list]').forEach((b) => { b.onclick = () => followList(u, b.dataset.list); });
   const base = `/api/users/${encodeURIComponent(u.username)}/posts`;
@@ -820,13 +820,13 @@ async function followList(u, kind) {
     const box = $('#follow-list');
     if (!box) return;
     if (!r.users.length) { box.innerHTML = `<p class="page-intro">${kind === 'followers' ? (u.isMe ? 'No followers yet. Post something and share your profile!' : 'No followers yet.') : (u.isMe ? 'You don’t follow anyone yet.' : 'Not following anyone yet.')}</p>`; return; }
-    box.innerHTML = r.users.map((x) => `<div class="follow-row">${rowHTML(x, x.bio ? esc(x.bio.slice(0, 90)) : (x.tapeout?.circuit ? '⛓ ' + esc(x.tapeout.circuit.label) : 'View profile'), { data: `data-person="${esc(x.username)}"` })}${me && !x.isMe ? `<button class="btn ${x.isFollowing ? 'secondary' : ''} follow-mini" data-fl="${esc(x.username)}">${x.isFollowing ? 'Following' : 'Follow'}</button>` : ''}</div>`).join('');
+    box.innerHTML = r.users.map((x) => `<div class="follow-row">${rowHTML(x, x.bio ? esc(x.bio.slice(0, 90)) : (x.tapeout?.circuit ? '⛓ ' + esc(x.tapeout.circuit.label) : 'View profile'), { data: `data-person="${esc(x.username)}"` })}${me && !x.isMe ? `<button class="btn ${x.isFollowing ? 'secondary' : ''} follow-mini" data-fl="${esc(x.username)}" data-back="${x.followsYou ? 1 : 0}">${x.isFollowing ? 'Following' : x.followsYou ? 'Follow back' : 'Follow'}</button>` : ''}</div>`).join('');
     box.querySelectorAll('[data-person]').forEach((b) => { b.onclick = () => { dialog.close(); navigate('u=' + b.dataset.person); }; });
     box.querySelectorAll('[data-fl]').forEach((b) => {
       b.onclick = async () => {
         const on = b.textContent !== 'Following';
         b.disabled = true;
-        try { await api('POST', `/api/users/${encodeURIComponent(b.dataset.fl)}/follow`, { follow: on }); b.textContent = on ? 'Following' : 'Follow'; b.classList.toggle('secondary', on); } catch (e) { toast(e.message); }
+        try { await api('POST', `/api/users/${encodeURIComponent(b.dataset.fl)}/follow`, { follow: on }); b.textContent = on ? 'Following' : b.dataset.back === '1' ? 'Follow back' : 'Follow'; b.classList.toggle('secondary', on); } catch (e) { toast(e.message); }
         b.disabled = false;
       };
     });
@@ -835,13 +835,22 @@ async function followList(u, kind) {
 
 async function messagesPage(version) {
   if (!me) return authPage('login', version, 'messages');
-  app.innerHTML = `<section class="page narrow"><div class="eyebrow"><span class="small-dot"></span> MESSAGES</div><h1>Your <em>messages.</em></h1><form class="form-panel" id="new-dm"><div class="fields"><label class="field full">Start a conversation<input name="to" placeholder="@username" required></label></div><button class="btn" style="margin-top:14px">Open chat ↗</button></form><div id="convos" class="feed"><p class="page-intro">Loading…</p></div></section>`;
+  app.innerHTML = `<section class="page narrow"><div class="eyebrow"><span class="small-dot"></span> MESSAGES</div><h1>Your <em>messages.</em></h1><form class="form-panel" id="new-dm"><div class="fields"><label class="field full">Start a conversation<input name="to" placeholder="@username" required></label></div><button class="btn" style="margin-top:14px">Open chat ↗</button></form><div class="feed-tabs dm-tabs"><button class="filter active" data-dmtab="chats">Chats</button><button class="filter" data-dmtab="requests">Requests <b class="badge count" id="req-count" hidden></b></button></div><div id="convos" class="feed"><p class="page-intro">Loading…</p></div></section>`;
   bind();
   $('#new-dm').onsubmit = (e) => { e.preventDefault(); const to = e.target.elements.to.value.trim().replace(/^@/, ''); if (to) navigate('messages=' + to); };
   const r = await api('GET', '/api/messages');
   if (version !== routeID) return;
-  $('#convos').innerHTML = r.conversations.length ? `<div class="row-list">${r.conversations.map((c) => rowHTML(c.user, `${c.last.mine ? '<span class="row-you">You:</span> ' : ''}${esc(c.last.body.slice(0, 140))}`, { time: timeAgo(c.last.createdAt), unread: c.unread, data: `data-chat="${esc(c.user.username)}"` })).join('')}</div>` : '<div class="empty"><h3>No messages yet.</h3><p>Open someone’s profile and tap Message.</p></div>';
-  $$('[data-chat]').forEach((b) => { b.onclick = () => navigate('messages=' + b.dataset.chat); });
+  const reqs = r.conversations.filter((c) => c.request), chats = r.conversations.filter((c) => !c.request);
+  if (reqs.length) { $('#req-count').hidden = false; $('#req-count').textContent = reqs.length; }
+  const draw = (tab) => {
+    const list = tab === 'requests' ? reqs : chats;
+    $('#convos').innerHTML = (tab === 'requests' ? '<p class="service-note dm-note">Messages from people you don’t follow wait here. They can’t tell you’ve seen them until you accept.</p>' : '') + (list.length ? `<div class="row-list">${list.map((c) => rowHTML(c.user, `${c.last.mine ? '<span class="row-you">You:</span> ' : ''}${esc(c.last.body.slice(0, 140))}`, { time: timeAgo(c.last.createdAt), unread: c.unread, data: `data-chat="${esc(c.user.username)}"` })).join('')}</div>` : tab === 'requests' ? '<div class="empty"><h3>No message requests.</h3><p>When someone you don’t follow messages you, it shows up here first.</p></div>' : '<div class="empty"><h3>No messages yet.</h3><p>Open someone’s profile and tap Message.</p></div>');
+    $$('[data-chat]').forEach((x) => { x.onclick = () => navigate('messages=' + x.dataset.chat); });
+  };
+  $$('[data-dmtab]').forEach((x) => { x.onclick = () => { $$('[data-dmtab]').forEach((y) => y.classList.toggle('active', y === x)); draw(x.dataset.dmtab); }; });
+  draw(sessionStorage.getItem('khasi-dmtab') === 'requests' && reqs.length ? 'requests' : 'chats');
+  if (sessionStorage.getItem('khasi-dmtab') === 'requests' && reqs.length) $$('[data-dmtab]').forEach((y) => y.classList.toggle('active', y.dataset.dmtab === 'requests'));
+  sessionStorage.removeItem('khasi-dmtab');
 }
 // ---------- chat: text, photos and X Layer payments ----------
 async function chatImage(file) {
@@ -888,6 +897,10 @@ function chatBubble(m, other) {
     const p = m.payment;
     return `<div class="bubble pay ${m.mine ? 'mine' : ''} ${p.network === 'testnet' ? 'test' : ''}"><div class="pay-top"><span class="pay-icon">💸</span>${p.network === 'testnet' ? '<b class="test-tag">TEST</b>' : ''}<span>${m.mine ? `You sent @${esc(other.username)}` : `@${esc(other.username)} sent you`}</span></div><div class="pay-amount">${esc(p.display)} <span>${p.network === 'testnet' ? 'test ' : ''}${esc(p.symbol)}</span></div>${m.body ? `<p>${esc(m.body)}</p>` : ''}${p.network === 'testnet' ? `<a class="pay-proof" href="${TESTNET_EXPLORER}/tx/${esc(p.tx)}" target="_blank" rel="noopener">✓ Verified on X Layer testnet ↗</a>` : `<a class="pay-proof" href="${EXPLORER}/tx/${esc(p.tx)}" target="_blank" rel="noopener">✓ Verified on X Layer ↗</a>`}${time}</div>`;
   }
+  if (m.kind === 'payreq' && m.payreq) {
+    const q = m.payreq, test = q.network === 'testnet';
+    return `<div class="bubble pay req ${m.mine ? 'mine' : ''} ${test ? 'test' : ''}"><div class="pay-top"><span class="pay-icon">🧾</span>${test ? '<b class="test-tag">TEST</b>' : ''}<span>${m.mine ? `You asked @${esc(other.username)} for` : `@${esc(other.username)} is asking for`}</span></div><div class="pay-amount">${esc(q.amount)} <span>${test ? 'test ' : ''}${esc(q.symbol)}</span></div>${m.body ? `<p>${esc(m.body)}</p>` : ''}${m.mine ? '<small class="pay-proof">Nothing moves until they pay.</small>' : `<button class="btn pay-req-btn" data-payreq="${m.id}">Pay ${esc(q.amount)} ${test ? 'test ' : ''}${esc(q.symbol)}</button>`}${time}</div>`;
+  }
   return `<div class="bubble ${m.mine ? 'mine' : ''}"><p>${linkifyTape(m.body)}</p>${time}</div>`;
 }
 async function threadPage(username, version) {
@@ -897,9 +910,9 @@ async function threadPage(username, version) {
   if (version !== routeID) return;
   const other = r.user;
   let lastId = 0;
-  app.innerHTML = `<section class="page narrow chat-page"><button class="textbtn" data-view="messages">← Messages</button><div class="form-panel chat-head">${authorHTML(other)}</div><div id="thread" class="thread"></div>
+  app.innerHTML = `<section class="page narrow chat-page"><button class="textbtn" data-view="messages">← Messages</button><div class="form-panel chat-head">${authorHTML(other)}</div>${r.request ? `<div class="form-panel dm-request" id="dm-request-box"><p><b>@${esc(other.username)} wants to message you.</b> You don’t follow them yet. Accept to move this chat to your inbox, or delete the request.</p><div class="buttons"><button class="btn" id="dm-accept">Accept</button><button class="btn secondary" id="dm-decline">Delete</button><button class="btn secondary" data-user="${esc(other.username)}">View profile</button></div></div>` : ''}<div id="thread" class="thread"></div>
     <form class="form-panel composer" id="dm-form"><div class="composer-row"><textarea name="body" maxlength="1000" rows="1" placeholder="Message @${esc(other.username)}…"></textarea></div>
-    <div class="composer-foot"><div class="composer-tools"><label class="tool" title="Send a photo" aria-label="Send a photo">📷<input type="file" id="dm-photo" accept="image/jpeg,image/png,image/webp" hidden></label><button type="button" class="tool" id="dm-pay" title="Send OKB or stablecoins on X Layer">💸 Pay</button></div><button class="btn" type="submit">Send ↗</button></div>
+    <div class="composer-foot"><div class="composer-tools"><label class="tool" title="Send a photo" aria-label="Send a photo">📷<input type="file" id="dm-photo" accept="image/jpeg,image/png,image/webp" hidden></label><button type="button" class="tool" id="dm-pay" title="Send OKB or stablecoins on X Layer">💸 Pay</button><button type="button" class="tool" id="dm-request" title="Ask them to pay you">🧾 Request</button></div><button class="btn" type="submit">Send ↗</button></div>
     <small class="composer-note">Messages and photos are private between you two on Khasi. Payments go wallet to wallet on X Layer. Want to practise first? <a class="textlink" href="${TESTNET_FAUCET}" target="_blank" rel="noopener">Get free test OKB ↗</a> then turn on Test money in Pay.</small></form></section>`;
   bind(); bindPosts(app);
   const thread = $('#thread');
@@ -907,8 +920,10 @@ async function threadPage(username, version) {
     thread.querySelectorAll('[data-photo]').forEach((b) => { b.onclick = () => modal(`<img class="photo-full" src="${esc(b.dataset.photo)}" alt="Photo">`); });
     bind();
   };
+  const seen = new Map();
   const add = (list) => {
     if (!list.length) return;
+    list.forEach((m) => seen.set(m.id, m));
     if ($('#no-msgs')) $('#no-msgs').remove();
     thread.insertAdjacentHTML('beforeend', list.map((m) => chatBubble(m, other)).join(''));
     lastId = list[list.length - 1].id;
@@ -942,27 +957,46 @@ async function threadPage(username, version) {
     } catch (err) { toast(err.message || 'The photo could not be sent.'); }
   };
   $('#dm-pay').onclick = () => payDialog(other, r, (m) => add([m]));
+  $('#dm-request').onclick = () => requestDialog(other, r, (m) => add([m]));
+  if ($('#dm-accept')) {
+    $('#dm-accept').onclick = async () => { try { await api('POST', `/api/messages/${encodeURIComponent(other.username)}/accept`); $('#dm-request-box').remove(); toast(`Chat with @${other.username} moved to your inbox.`); } catch (e) { toast(e.message); } };
+    $('#dm-decline').onclick = async () => { try { await api('POST', `/api/messages/${encodeURIComponent(other.username)}/decline`); toast('Request deleted.'); sessionStorage.setItem('khasi-dmtab', 'requests'); navigate('messages'); } catch (e) { toast(e.message); } };
+  }
+  thread.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-payreq]'); if (!b) return;
+    const m = seen.get(Number(b.dataset.payreq)); if (m) payDialog(other, r, (x) => add([x]), m.payreq);
+  });
   clearInterval(pollTimer);
   pollTimer = setInterval(async () => {
     if (version !== routeID) return clearInterval(pollTimer);
     try { const n = await api('GET', `/api/messages/${encodeURIComponent(other.username)}?after=${lastId}`); if (version === routeID) add(n.messages); } catch { /* retry next tick */ }
   }, 6000);
 }
-function payDialog(other, info, done) {
+function payDialog(other, info, done, prefill = null) {
   if (!info.payTo) { modal(`<div class="eyebrow">PAY ON X LAYER</div><h2>@${esc(other.username)} can’t receive yet.</h2><p>Payments go straight to a wallet that person has proved is theirs. @${esc(other.username)} hasn’t linked one. Ask them to open Settings and link their wallet.</p>`); return; }
   if (!me.wallet) { modal(`<div class="eyebrow">PAY ON X LAYER</div><h2>Link your wallet first.</h2><p>Payments are sent from your own wallet, and Khasi shows them in the chat only after checking X Layer. Link the wallet you’ll pay from in Settings.</p><button class="btn fullwidth" data-view="settings">Open Settings ↗</button>`); bind(); return; }
-  const tokens = info.tokens || [];
+  const main = info.tokens || [], testList = info.testTokens || main.filter((t) => !t.address);
+  let tokens = main;
   modal(`<div class="eyebrow">PAY ON X LAYER</div><h2>Send to @${esc(other.username)}</h2>
     <p>To their linked wallet <span class="break mono">${esc(info.payTo)}</span>. It goes straight from your wallet to theirs: Khasi never holds the money. Payments on a blockchain can’t be undone.</p>
-    <form id="pay-form"><label class="test-switch"><input type="checkbox" name="test"> <span><b>Test money</b> · free test OKB on X Layer testnet, nothing real moves. <a class="textlink" href="${TESTNET_FAUCET}" target="_blank" rel="noopener">Get test OKB ↗</a></span></label><div class="fields"><label class="field">Token<select name="token">${tokens.map((t, i) => `<option value="${i}">${esc(t.symbol)}</option>`).join('')}</select></label><label class="field">Amount<input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label><label class="field full">Note (optional)<input name="note" maxlength="280" placeholder="What’s it for?"></label></div>
+    <form id="pay-form"><label class="test-switch"><input type="checkbox" name="test"> <span><b>Test money</b> · free test OKB and USDC on X Layer testnet, nothing real moves. <a class="textlink" href="${TESTNET_FAUCET}" target="_blank" rel="noopener">Get test tokens ↗</a></span></label><div class="fields"><label class="field">Token<select name="token">${tokens.map((t, i) => `<option value="${i}">${esc(t.symbol)}</option>`).join('')}</select></label><label class="field">Amount<input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label><label class="field full">Note (optional)<input name="note" maxlength="280" placeholder="What’s it for?"></label></div>
     <p id="pay-status" class="service-note" role="status"></p><button class="btn fullwidth" id="pay-go">Review in your wallet ↗</button></form>`);
   const f = $('#pay-form'), status = (t) => { $('#pay-status').textContent = t; };
+  const sel = f.elements.token;
+  const label = () => { const t = tokens[Number(sel.value)]; $('#pay-go').textContent = f.elements.test.checked ? `Send test ${t.symbol} in your wallet ↗` : 'Review in your wallet ↗'; };
   f.elements.test.onchange = () => {
-    const on = f.elements.test.checked, sel = f.elements.token;
-    if (on) sel.value = String(Math.max(0, tokens.findIndex((t) => !t.address)));
-    [...sel.options].forEach((o) => { o.disabled = on && !!tokens[Number(o.value)].address; o.textContent = (on ? 'test ' : '') + tokens[Number(o.value)].symbol; });
-    $('#pay-go').textContent = on ? 'Send test OKB in your wallet ↗' : 'Review in your wallet ↗';
+    const on = f.elements.test.checked, prev = tokens[Number(sel.value)]?.symbol;
+    tokens = on ? testList : main;
+    sel.innerHTML = tokens.map((t, i) => `<option value="${i}">${on ? 'test ' : ''}${esc(t.symbol)}</option>`).join('');
+    sel.value = String(Math.max(0, tokens.findIndex((t) => t.symbol === prev)));
+    label();
   };
+  sel.onchange = label;
+  if (prefill) {
+    if (prefill.network === 'testnet') { f.elements.test.checked = true; f.elements.test.onchange(); }
+    const i = tokens.findIndex((t) => t.symbol === prefill.symbol); if (i >= 0) sel.value = String(i);
+    f.elements.amount.value = prefill.amount; label();
+  }
   f.onsubmit = async (e) => {
     e.preventDefault();
     const btn = $('#pay-go');
@@ -996,6 +1030,24 @@ function payDialog(other, info, done) {
       dialog.close(); done(message); toast(`Sent ${message.payment.display} ${test ? 'test ' : ''}${message.payment.symbol} to @${other.username}.`);
     } catch (err) { status(errorText(err)); }
     finally { if (btn.isConnected) btn.disabled = false; }
+  };
+}
+
+function requestDialog(other, info, done) {
+  if (!me.wallet) { modal(`<div class="eyebrow">REQUEST ON X LAYER</div><h2>Link your wallet first.</h2><p>So @${esc(other.username)} knows where to pay, link the wallet you want to be paid in. You only do this once.</p><button class="btn fullwidth" data-view="settings">Open Settings ↗</button>`); bind(); return; }
+  const main = info.tokens || [], testList = info.testTokens || main.filter((t) => !t.address);
+  modal(`<div class="eyebrow">REQUEST ON X LAYER</div><h2>Ask @${esc(other.username)} to pay you</h2><p>They get a card in this chat with a Pay button. Nothing moves until they pay, from their wallet to yours.</p>
+    <form id="req-form"><label class="test-switch"><input type="checkbox" name="test"> <span><b>Test money</b> · ask for free test OKB or USDC on X Layer testnet.</span></label><div class="fields"><label class="field">Token<select name="token">${main.map((t) => `<option>${esc(t.symbol)}</option>`).join('')}</select></label><label class="field">Amount<input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label><label class="field full">What’s it for? (optional)<input name="note" maxlength="280" placeholder="Lunch, tickets…"></label></div>
+    <p id="req-status" class="service-note" role="status"></p><button class="btn fullwidth" id="req-go">Send request</button></form>`);
+  const f = $('#req-form');
+  f.elements.test.onchange = () => { const list = f.elements.test.checked ? testList : main; f.elements.token.innerHTML = list.map((t) => `<option value="${esc(t.symbol)}">${f.elements.test.checked ? 'test ' : ''}${esc(t.symbol)}</option>`).join(''); };
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const btn = $('#req-go'); btn.disabled = true;
+    try {
+      const d = { symbol: f.elements.token.value.replace(/^test /, ''), amount: f.elements.amount.value.trim(), note: f.elements.note.value, ...(f.elements.test.checked ? { network: 'testnet' } : {}) };
+      const m = (await api('POST', `/api/messages/${encodeURIComponent(other.username)}/request`, d)).message;
+      dialog.close(); done(m); toast(`Asked @${other.username} for ${d.amount} ${d.network ? 'test ' : ''}${d.symbol}.`);
+    } catch (err) { $('#req-status').textContent = err.message; } finally { if (btn.isConnected) btn.disabled = false; }
   };
 }
 

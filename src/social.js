@@ -146,6 +146,12 @@ export const TESTNET_CHAIN_ID = 1952;
 export const TESTNET_NODES = Object.freeze(['https://testrpc.xlayer.tech/terigon', 'https://xlayertestrpc.okx.com/terigon']);
 export const TESTNET_EXPLORER = 'https://web3.okx.com/explorer/x-layer-testnet';
 export const TESTNET_FAUCET = 'https://web3.okx.com/xlayer/faucet';
+// Test tokens Khasi chat can send on X Layer testnet: test OKB (native) and Circle's official testnet
+// USDC (checked on chain 1952: symbol USDC, 6 decimals). No official testnet USDT or USD₮0 is known.
+export const TESTNET_TOKENS = Object.freeze([
+  { symbol: 'OKB', address: null, decimals: 18 },
+  { symbol: 'USDC', address: '0xdec90b78111ba2fc6fc6d84d8b9ec159a2d4b9b3', decimals: 6 },
+]);
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
 export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = [], membershipCircuit = null, chainId = CHAIN_ID } = {}) {
@@ -365,7 +371,7 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
    * of PAY_TOKENS, sent as a plain transfer. Every field comes from nodes that agree. Returns
    * { symbol, decimals, amount (base units, string), block } or throws a message for the sender.
    */
-  async function verifyPayment(hash, from, to, { nativeOnly = false } = {}) {
+  async function verifyPayment(hash, from, to, { nativeOnly = false, tokens = PAY_TOKENS } = {}) {
     if (!/^0x[0-9a-fA-F]{64}$/.test(hash || '')) throw new Error('Bad transaction hash.');
     const [tx, rc] = await rpc.many([{ method: 'eth_getTransactionByHash', params: [hash] }, { method: 'eth_getTransactionReceipt', params: [hash] }]);
     if (!tx?.ok || !rc?.ok || !tx.raw || !rc.raw) { const e = new Error('X Layer has not confirmed that payment yet.'); e.pending = true; throw e; }
@@ -380,7 +386,7 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
       return { symbol: 'OKB', decimals: 18, amount: amount.toString(), block };
     }
     if (nativeOnly) throw new Error('Test payments send test OKB straight to the other person.');
-    const token = PAY_TOKENS.find((k) => k.address && k.address === lower(t.to));
+    const token = tokens.find((k) => k.address && k.address === lower(t.to));
     if (!token) throw new Error('That transaction is not a transfer Khasi supports.');
     let amount = 0n;
     for (const log of r.logs || []) {

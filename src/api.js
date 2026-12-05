@@ -2,7 +2,7 @@
 // Passwords: PBKDF2-SHA256 with a per-user salt. Sessions: random tokens, only their SHA-256 is stored.
 import { personalMessageHash, recoverAddress } from './vendor/tapekit/send/module/src/keys.js';
 import { membershipRule } from './membership.js';
-import { PAY_TOKENS, TESTNET_NODES, TESTNET_CHAIN_ID, createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
+import { PAY_TOKENS, TESTNET_TOKENS, TESTNET_NODES, TESTNET_CHAIN_ID, createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
 import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
 import { SPACES, spaceBySlug } from './spaces.js';
 
@@ -177,9 +177,10 @@ export async function handleApi(request, env) {
     // ----- accounts -----
     if (path === '/api/me' && method === 'GET') {
       if (!me) return json({ user: null });
-      const unread = await db.prepare('SELECT COUNT(*) AS n FROM messages WHERE recipient_id = ? AND read_at IS NULL').bind(me.id).first();
+      const unread = await db.prepare(`SELECT COUNT(*) AS n FROM messages m WHERE m.recipient_id = ?1 AND m.read_at IS NULL AND NOT (${REQUEST_SQL.replace(/u\.id/g, 'm.sender_id')})`).bind(me.id).first();
+      const requests = await db.prepare(`SELECT COUNT(DISTINCT m.sender_id) AS n FROM messages m WHERE m.recipient_id = ?1 AND m.read_at IS NULL AND (${REQUEST_SQL.replace(/u\.id/g, 'm.sender_id')}) AND NOT EXISTS (SELECT 1 FROM dm_state h WHERE h.user_id = ?1 AND h.other_id = m.sender_id AND h.state = 'hidden' AND h.since_id >= m.id)`).bind(me.id).first();
       const notes = await db.prepare(`SELECT COUNT(*) AS n FROM (${NOTIFICATIONS_SQL}) WHERE t > ?2`).bind(me.id, me.notif_seen_at || 0).first();
-      return json({ user: selfUser(me), unread: unread.n, notifications: notes.n });
+      return json({ user: selfUser(me), unread: unread.n, requests: requests.n, notifications: notes.n });
     }
     if (path === '/api/register' && method === 'POST') {
       const b = await readBody(request);
@@ -331,11 +332,12 @@ export async function handleApi(request, env) {
         const followers = seg[2] === 'followers';
         const before = Number(url.searchParams.get('before')) || 0;
         const r = await db.prepare(`SELECT x.*, f.created_at AS followed_at,
-            EXISTS(SELECT 1 FROM follows m WHERE m.follower_id = ?2 AND m.followee_id = x.id) AS you_follow
+            EXISTS(SELECT 1 FROM follows m WHERE m.follower_id = ?2 AND m.followee_id = x.id) AS you_follow,
+            EXISTS(SELECT 1 FROM follows m2 WHERE m2.follower_id = x.id AND m2.followee_id = ?2) AS follows_you
           FROM follows f JOIN users x ON x.id = ${followers ? 'f.follower_id' : 'f.followee_id'}
           WHERE ${followers ? 'f.followee_id' : 'f.follower_id'} = ?1 AND (?3 = 0 OR f.created_at < ?3)
           ORDER BY f.created_at DESC, x.id DESC LIMIT 50`).bind(u.id, me ? me.id : 0, before).all();
-        return json({ users: r.results.map((x) => publicUser(x, { isFollowing: !!x.you_follow, isMe: !!me && me.id === x.id, followedAt: x.followed_at })) });
+        return json({ users: r.results.map((x) => publicUser(x, { isFollowing: !!x.you_follow, followsYou: !!x.follows_you, isMe: !!me && me.id === x.id, followedAt: x.followed_at })) });
       }
       if (seg[2] === 'posts' && method === 'GET') {
         const comments = url.searchParams.get('kind') === 'comments';
@@ -456,11 +458,14 @@ export async function handleApi(request, env) {
       need();
       const r = await db.prepare(
         `SELECT u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, u.role, m.body, m.kind, m.meta, m.created_at, m.sender_id,
-           (SELECT COUNT(*) FROM messages x WHERE x.sender_id = u.id AND x.recipient_id = ?1 AND x.read_at IS NULL) AS unread
+           (SELECT COUNT(*) FROM messages x WHERE x.sender_id = u.id AND x.recipient_id = ?1 AND x.read_at IS NULL) AS unread,
+           ${REQUEST_SQL} AS request
          FROM (SELECT CASE WHEN sender_id = ?1 THEN recipient_id ELSE sender_id END AS other, MAX(id) AS last FROM messages WHERE sender_id = ?1 OR recipient_id = ?1 GROUP BY other) c
-         JOIN messages m ON m.id = c.last JOIN users u ON u.id = c.other ORDER BY c.last DESC LIMIT 100`,
+         JOIN messages m ON m.id = c.last JOIN users u ON u.id = c.other
+         WHERE NOT EXISTS (SELECT 1 FROM dm_state h WHERE h.user_id = ?1 AND h.other_id = u.id AND h.state = 'hidden' AND h.since_id >= c.last)
+         ORDER BY c.last DESC LIMIT 100`,
       ).bind(me.id).all();
-      return json({ conversations: r.results.map((c) => ({ user: publicUser({ username: c.username, display_name: c.display_name, bio: '', created_at: 0, wallet: c.wallet, circuits: c.circuits, circuit_name: c.circuit_name, circuit_label: c.circuit_label, avatar_at: c.avatar_at, role: c.role }), last: { body: messagePreview(c), createdAt: c.created_at, mine: c.sender_id === me.id }, unread: c.unread })) });
+      return json({ conversations: r.results.map((c) => ({ user: publicUser({ username: c.username, display_name: c.display_name, bio: '', created_at: 0, wallet: c.wallet, circuits: c.circuits, circuit_name: c.circuit_name, circuit_label: c.circuit_label, avatar_at: c.avatar_at, role: c.role }), last: { body: messagePreview(c), createdAt: c.created_at, mine: c.sender_id === me.id }, unread: c.unread, request: !!c.request })) });
     }
     if (seg[0] === 'chat-images' && seg[1] && method === 'GET') {
       need();
@@ -502,13 +507,45 @@ export async function handleApi(request, env) {
       const seen = await db.prepare('SELECT id FROM messages WHERE pay_tx = ?').bind(payKey).first();
       if (seen) fail(409, 'That payment is already in a chat.');
       let pay;
-      try { pay = testnet ? await tapeoutTestnet(env).verifyPayment(tx, me.wallet, other.wallet, { nativeOnly: true }) : await tapeout(env).verifyPayment(tx, me.wallet, other.wallet); }
+      try { pay = testnet ? await tapeoutTestnet(env).verifyPayment(tx, me.wallet, other.wallet, { tokens: TESTNET_TOKENS }) : await tapeout(env).verifyPayment(tx, me.wallet, other.wallet); }
       catch (e) { fail(e.pending ? 409 : 400, e.message); }
       const meta = JSON.stringify({ symbol: pay.symbol, decimals: pay.decimals, amount: pay.amount, tx, to: checksum(other.wallet), block: pay.block, ...(testnet ? { network: 'testnet' } : {}) });
       let row;
       try { row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, meta, pay_tx, created_at) VALUES(?, ?, ?, 'payment', ?, ?, ?) RETURNING id, created_at").bind(me.id, other.id, note, meta, payKey, now()).first(); }
       catch { fail(409, 'That payment is already in a chat.'); }
       return json({ message: messageOut({ id: row.id, sender_id: me.id, body: note, kind: 'payment', meta, created_at: row.created_at }, me.id) }, 201);
+    }
+    if (seg[0] === 'messages' && seg[1] && (seg[2] === 'accept' || seg[2] === 'decline') && method === 'POST') {
+      // Message requests: accept moves the chat to your inbox; decline tucks it away until they write again.
+      need();
+      const other = await userByName(db, seg[1]);
+      if (!other) fail(404, 'No such user.');
+      const last = await db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE sender_id = ? AND recipient_id = ?').bind(other.id, me.id).first();
+      await db.prepare("INSERT INTO dm_state(user_id, other_id, state, since_id, created_at) VALUES(?, ?, ?, ?, ?) ON CONFLICT(user_id, other_id) DO UPDATE SET state = excluded.state, since_id = excluded.since_id, created_at = excluded.created_at")
+        .bind(me.id, other.id, seg[2] === 'accept' ? 'accepted' : 'hidden', last.id, now()).run();
+      if (seg[2] === 'decline') await db.prepare('UPDATE messages SET read_at = ? WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL').bind(now(), other.id, me.id).run();
+      return json({ ok: true });
+    }
+    if (seg[0] === 'messages' && seg[1] && seg[2] === 'request' && method === 'POST') {
+      // Ask someone to pay you: a chat card they can pay with one tap. Nothing moves until they pay.
+      need();
+      const other = await userByName(db, seg[1]);
+      if (!other) fail(404, 'No such user.');
+      if (other.id === me.id) fail(400, 'You can’t ask yourself for money.');
+      if (!me.wallet) fail(400, 'Link your wallet in Settings first, so they know where to pay.');
+      if (!(await allow(db, 'dmreq:' + me.id, 30, 3600))) fail(429, 'Too many requests. Try again later.');
+      const b = await readBody(request);
+      const testnet = b.network === 'testnet';
+      const list = testnet ? TESTNET_TOKENS : PAY_TOKENS;
+      const token = list.find((t) => t.symbol === b.symbol);
+      if (!token) fail(400, 'Pick a token.');
+      const amount = String(b.amount || '').trim();
+      if (!/^\d{1,12}(\.\d{1,18})?$/.test(amount) || !/[1-9]/.test(amount)) fail(400, 'Enter an amount, like 5 or 0.25.');
+      if ((amount.split('.')[1] || '').length > token.decimals) fail(400, `${token.symbol} has ${token.decimals} decimal places at most.`);
+      const note = cleanText(b.note || '', 280, { field: 'Note' }) || '';
+      const meta = JSON.stringify({ symbol: token.symbol, amount, to: checksum(me.wallet), ...(testnet ? { network: 'testnet' } : {}) });
+      const row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, meta, created_at) VALUES(?, ?, ?, 'payreq', ?, ?) RETURNING id, created_at").bind(me.id, other.id, note, meta, now()).first();
+      return json({ message: messageOut({ id: row.id, sender_id: me.id, body: note, kind: 'payreq', meta, created_at: row.created_at }, me.id) }, 201);
     }
     if (seg[0] === 'messages' && seg[1]) {
       need();
@@ -518,7 +555,8 @@ export async function handleApi(request, env) {
         const after = Number(url.searchParams.get('after')) || 0;
         const r = await db.prepare('SELECT id, sender_id, body, kind, meta, created_at FROM messages WHERE ((sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)) AND id > ?3 ORDER BY id DESC LIMIT 200').bind(me.id, other.id, after).all();
         await db.prepare('UPDATE messages SET read_at = ? WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL').bind(now(), other.id, me.id).run();
-        return json({ user: publicUser(other), messages: r.results.reverse().map((m) => messageOut(m, me.id)), tokens: PAY_TOKENS, payTo: other.wallet ? checksum(other.wallet) : null, canPay: !!me.wallet });
+        const rq = await db.prepare(`SELECT ${REQUEST_SQL.replace(/u\.id/g, '?2')} AS request, EXISTS(SELECT 1 FROM messages WHERE sender_id = ?2 AND recipient_id = ?1) AS theyWrote`).bind(me.id, other.id).first();
+        return json({ user: publicUser(other), messages: r.results.reverse().map((m) => messageOut(m, me.id)), tokens: PAY_TOKENS, testTokens: TESTNET_TOKENS, payTo: other.wallet ? checksum(other.wallet) : null, canPay: !!me.wallet, request: !!(rq.request && rq.theyWrote) });
       }
       if (method === 'POST') {
         if (other.id === me.id) fail(400, 'You can’t message yourself.');
@@ -613,15 +651,22 @@ function formatUnits(raw, decimals) {
   const whole = v / base, frac = (v % base).toString().padStart(decimals, '0').replace(/0+$/, '').slice(0, 6);
   return whole.toString() + (frac ? '.' + frac : '');
 }
+// A chat is a request when you don't follow them, have never written to them, and haven't accepted it.
+// ?1 = me; u.id = the other person.
+const REQUEST_SQL = `(NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM messages s WHERE s.sender_id = ?1 AND s.recipient_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM dm_state a WHERE a.user_id = ?1 AND a.other_id = u.id AND a.state = 'accepted'))`;
 function messageOut(m, meId) {
   const out = { id: m.id, kind: m.kind || 'text', body: m.body, createdAt: m.created_at, mine: m.sender_id === meId };
   if (out.kind === 'image') out.image = `/api/chat-images/${m.id}`;
   if (out.kind === 'payment' && m.meta) { const p = JSON.parse(m.meta); out.payment = { ...p, display: formatUnits(p.amount, p.decimals) }; }
+  if (out.kind === 'payreq' && m.meta) out.payreq = JSON.parse(m.meta);
   return out;
 }
 function messagePreview(m) {
   if (m.kind === 'image') return '📷 Photo' + (m.body ? ' · ' + m.body : '');
   if (m.kind === 'payment' && m.meta) { const p = JSON.parse(m.meta); return `💸 ${formatUnits(p.amount, p.decimals)} ${p.network === 'testnet' ? 'test ' : ''}${p.symbol}` + (m.body ? ' · ' + m.body : ''); }
+  if (m.kind === 'payreq' && m.meta) { const p = JSON.parse(m.meta); return `🧾 Requested ${p.amount} ${p.network === 'testnet' ? 'test ' : ''}${p.symbol}` + (m.body ? ' · ' + m.body : ''); }
   return m.body;
 }
 
