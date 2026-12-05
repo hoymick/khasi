@@ -488,6 +488,13 @@ function badgesHTML(t) {
   if (!t) return '';
   return `${t.circuit ? `<button class="chip" data-tape="${esc(t.circuit.name)}" title="Verified TapeOut circuit on X Layer">⛓ ${esc(t.circuit.label)}</button>` : '<span class="chip" title="Linked TapeOut wallet">⛓ TapeOut</span>'}${t.vip ? ' <b class="badge vip">VIP</b>' : ''}`;
 }
+// A whole-row link (conversation, search result). It holds no buttons: a button inside a button
+// breaks the row apart in the browser.
+function rowHTML(a, sub, { time = '', unread = 0, data = '' } = {}) {
+  const avatar = a ? `<span class="avatar">${face(a)}</span>` : '<span class="avatar">⛓</span>';
+  const name = a ? `<span class="row-name">${esc(a.displayName)}</span><span class="handle">@${esc(a.username)}</span>${teamBadge(a)}` : '';
+  return `<button class="row-item${unread ? ' unread' : ''}" ${data}>${avatar}<span class="row-main"><span class="row-top">${name}${time ? `<small class="row-time">${esc(time)}</small>` : ''}</span><span class="row-sub">${sub}</span></span>${unread ? `<b class="badge count">${unread}</b>` : '<span class="row-go" aria-hidden="true">›</span>'}</button>`;
+}
 function authorHTML(a, time, extra = '') {
   return `<div class="post-head"><button class="avatar" data-user="${esc(a.username)}" aria-label="@${esc(a.username)}">${face(a)}</button><div class="post-meta"><div class="name-line"><button class="post-name" data-user="${esc(a.username)}">${esc(a.displayName)}</button> <span class="handle">@${esc(a.username)}</span> ${teamBadge(a)}${badgesHTML(a.tapeout)}</div>${time ? `<small>${esc(time)}${extra}</small>` : ''}</div></div>`;
 }
@@ -711,7 +718,7 @@ async function messagesPage(version) {
   $('#new-dm').onsubmit = (e) => { e.preventDefault(); const to = e.target.elements.to.value.trim().replace(/^@/, ''); if (to) navigate('messages=' + to); };
   const r = await api('GET', '/api/messages');
   if (version !== routeID) return;
-  $('#convos').innerHTML = r.conversations.length ? r.conversations.map((c) => `<button class="post convo" data-chat="${esc(c.user.username)}">${authorHTML(c.user, timeAgo(c.last.createdAt))}<p class="post-body muted">${c.last.mine ? 'You: ' : ''}${esc(c.last.body.slice(0, 140))}</p>${c.unread ? `<b class="badge count">${c.unread}</b>` : ''}</button>`).join('') : '<div class="empty"><h3>No messages yet.</h3><p>Open someone’s profile and tap Message.</p></div>';
+  $('#convos').innerHTML = r.conversations.length ? `<div class="row-list">${r.conversations.map((c) => rowHTML(c.user, `${c.last.mine ? '<span class="row-you">You:</span> ' : ''}${esc(c.last.body.slice(0, 140))}`, { time: timeAgo(c.last.createdAt), unread: c.unread, data: `data-chat="${esc(c.user.username)}"` })).join('')}</div>` : '<div class="empty"><h3>No messages yet.</h3><p>Open someone’s profile and tap Message.</p></div>';
   $$('[data-chat]').forEach((b) => { b.onclick = () => navigate('messages=' + b.dataset.chat); });
 }
 async function threadPage(username, version) {
@@ -856,7 +863,7 @@ async function searchPage(version) {
     try {
       const r = await api('GET', '/api/search?q=' + encodeURIComponent(q.replace(/^@/, '')));
       if (version !== routeID) return;
-      $('#results').innerHTML = (tape ? `<button class="post convo" data-tape="${esc(tape)}"><div class="post-head"><span class="avatar">⛓</span><div class="post-meta"><span class="post-name">${esc(q)}</span><small>Open this TapeOut circuit on X Layer</small></div></div></button>` : '') + (r.users.map((u) => `<button class="post convo" data-user="${esc(u.username)}">${authorHTML(u)}${u.bio ? `<p class="post-body muted">${esc(u.bio)}</p>` : ''}</button>`).join('') || (tape ? '' : '<p class="page-intro">No one found.</p>'));
+      $('#results').innerHTML = ((tape || r.users.length) ? `<div class="row-list">${tape ? rowHTML(null, `<span class="row-name">${esc(q)}</span> · Open this TapeOut circuit on X Layer`, { data: `data-tape="${esc(tape)}"` }) : ''}${r.users.map((u) => rowHTML(u, u.bio ? esc(u.bio) : 'View profile', { data: `data-user="${esc(u.username)}"` })).join('')}</div>` : '<p class="page-intro">No one found.</p>');
       bind(); bindPosts($('#results'));
     } catch (err) { toast(err.message); }
   };
