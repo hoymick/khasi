@@ -433,3 +433,10 @@ footer{display:none}
 .bubble.pay.req{background:linear-gradient(150deg,rgba(255,184,107,.22),rgba(24,18,10,.7));border-color:rgba(255,184,107,.5)}
 .bubble.pay.req.mine{background:linear-gradient(150deg,rgba(199,255,0,.16),rgba(20,24,10,.7));border-color:rgba(199,255,0,.4)}
 .pay-req-btn{margin-top:10px;width:100%;padding:11px 14px;font-size:15px}
+
+/* Trust Chip */
+.chip-links{margin-top:8px;font-size:13px}.chip-links .textlink{font-size:13px}
+.trusted-chip{background:#1b2208;border-color:#4a5e14;color:var(--lime)}.muted-chip{background:#2a1212;border-color:#6b2a2a;color:#ff9a9a}
+.trust-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.trust-grid>div{background:#191919;border:1px solid #333;border-radius:10px;padding:10px 12px}.trust-grid small{display:block;color:#888;font-size:11px}.trust-grid b{font-size:15px}
+.trust-points{margin:14px 0 8px;font-size:14px}.trust-points b{color:var(--lime);font-size:18px}
+.trust-out{display:grid;gap:6px;font-size:14px}.trust-out>div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #2a2a2a;padding:6px 0}.trust-out .ok{color:var(--lime)}.trust-out .no{color:#ffb86b}

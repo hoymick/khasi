@@ -791,7 +791,7 @@ async function userPage(username, version) {
   app.innerHTML = '<section class="page"><p class="page-intro">Loading profile…</p></section>';
   const { user: u } = await api('GET', `/api/users/${encodeURIComponent(username)}`);
   if (version !== routeID) return;
-  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : u.followsYou ? 'Follow back' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b>${u.comments || 0}</b> comments</span><button class="stat-link" data-list="followers"><b id="followers">${u.followers}</b> followers</button><button class="stat-link" data-list="following"><b>${u.following}</b> following</button><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><div class="feed-tabs profile-tabs"><button class="filter active" data-ptab="posts">Posts</button><button class="filter" data-ptab="comments">Comments</button></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
+  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : u.followsYou ? 'Follow back' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}${u.trusted ? ' <span class="chip trusted-chip">✓ Trusted by chip</span>' : ''}${u.muted ? ' <span class="chip muted-chip">Muted by reports</span>' : ''}</p><p class="chip-links"><button class="textlink" id="chip-view">How the Trust Chip sees @${esc(u.username)} →</button>${me && !u.isMe ? ' · <button class="textlink" id="report">Report</button>' : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b>${u.comments || 0}</b> comments</span><button class="stat-link" data-list="followers"><b id="followers">${u.followers}</b> followers</button><button class="stat-link" data-list="following"><b>${u.following}</b> following</button><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><div class="feed-tabs profile-tabs"><button class="filter active" data-ptab="posts">Posts</button><button class="filter" data-ptab="comments">Comments</button></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
   bind();
   $$('[data-dm]').forEach((b) => { b.onclick = () => navigate('messages=' + b.dataset.dm); });
   if ($('#follow')) $('#follow').onclick = async () => {
@@ -799,6 +799,8 @@ async function userPage(username, version) {
     try { await api('POST', `/api/users/${encodeURIComponent(u.username)}/follow`, { follow: on }); b.textContent = on ? 'Following' : u.followsYou ? 'Follow back' : 'Follow'; b.classList.toggle('secondary', on); $('#followers').textContent = Number($('#followers').textContent) + (on ? 1 : -1); } catch (e) { toast(e.message); }
   };
   $$('[data-list]').forEach((b) => { b.onclick = () => followList(u, b.dataset.list); });
+  $('#chip-view').onclick = () => trustPanel(u);
+  if ($('#report')) $('#report').onclick = () => reportDialog(u);
   const base = `/api/users/${encodeURIComponent(u.username)}/posts`;
   $$('[data-ptab]').forEach((b) => {
     b.onclick = () => {
@@ -809,6 +811,28 @@ async function userPage(username, version) {
     };
   });
   await loadSocialFeed(base, version);
+}
+
+// "How the Trust Chip sees @u": every input Khasi feeds the chip and every answer, and whether X Layer decided it.
+async function trustPanel(u) {
+  modal(`<div class="eyebrow">THE TRUST CHIP</div><h2>How the chip sees @${esc(u.username)}</h2><div id="trust-body"><p>Asking the chip…</p></div>`);
+  try {
+    const t = await api('GET', `/api/users/${encodeURIComponent(u.username)}/trust`);
+    const f = t.facts, o = t.outputs, by = t.decidedBy;
+    const yes = (b, y, n) => `<b class="${b ? 'ok' : 'no'}">${b ? y : n}</b>`;
+    $('#trust-body').innerHTML = `<div class="trust-grid">
+      <div><small>Circuits held</small><b>${f.circuits}${f.circuits >= 15 ? '+' : ''}</b></div><div><small>Account age</small><b>${esc(f.age)}</b></div>
+      <div><small>Posts and comments</small><b>${esc(f.activity)}</b></div><div><small>Followers</small><b>${esc(f.followers)}</b></div>
+      <div><small>Reports (30 days)</small><b>${esc(f.reports)}</b></div><div><small>Wallet linked</small><b>${f.wallet ? 'yes' : 'no'}</b></div>
+      </div><p class="trust-points">Trust points: <b>${f.points}</b> of 10</p>
+      <div class="trust-out"><div>Messages reach inboxes ${yes(o.inbox, 'YES', 'NO, Requests')}</div><div>Can ask for money ${yes(o.canRequest, 'YES', 'NOT YET')}</div><div>Can post ${yes(o.canPost, 'YES', 'MUTED')}</div><div>Trusted ${yes(o.trusted, 'YES ✓', 'NOT YET')}</div></div>
+      <p class="service-note">${by.onchain ? `Decided onchain by <b>${esc(by.name || 'the Trust Chip')}</b> on X Layer (block ${Number(by.block).toLocaleString()}), after checking its stored netlist is Khasi’s, byte for byte.` : by.reason === 'not-taped-out' ? 'Decided by the Trust Chip’s 172-gate netlist, run on Khasi’s server until it is taped out on X Layer.' : `X Layer didn’t answer just now, so Khasi ran the same 172-gate netlist itself.`} Someone who follows you always reaches your inbox.</p>
+      <p class="service-note">Points: circuits held (1+ = 2, 3+ = 3), account age (a week+ = 1, 30 days+ = 2), posts and comments (1+ = 1, 20+ = 2), followers (5+ = 1, 20+ = 2), linked wallet (1). Inbox at 3 points, asking for money at 4 with a wallet, Trusted at 6 with no reports. 2 reports stop both; 3 reports mute posting.</p>`;
+  } catch (e) { $('#trust-body').innerHTML = `<p>${esc(e.message)}</p>`; }
+}
+function reportDialog(u) {
+  modal(`<div class="eyebrow">REPORT</div><h2>Report @${esc(u.username)}?</h2><p>Reports feed the Trust Chip. Two reports from real accounts in 30 days stop their messages reaching inboxes and stop them asking for money; three mute their posts. Reports from accounts younger than a day don’t count.</p><form id="rep-form"><label class="field full">What’s wrong? (optional)<input name="reason" maxlength="280" placeholder="Spam, scam, harassment…"></label><p id="rep-status" class="service-note" role="status"></p><button class="btn fullwidth">Send report</button></form>`);
+  $('#rep-form').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', `/api/users/${encodeURIComponent(u.username)}/report`, { reason: e.target.elements.reason.value }); dialog.close(); toast(`Reported @${u.username}. Thank you.`); } catch (err) { $('#rep-status').textContent = err.message; } };
 }
 
 // Followers / Following list for a profile, in the dialog. Tap a person to open their profile.
@@ -941,7 +965,7 @@ async function threadPage(username, version) {
     e.preventDefault();
     const body = box.value;
     if (!body.trim()) return;
-    try { const { message } = await api('POST', `/api/messages/${encodeURIComponent(other.username)}`, { body }); box.value = ''; box.oninput(); add([message]); } catch (err) { toast(err.message); }
+    try { const { message, chip } = await api('POST', `/api/messages/${encodeURIComponent(other.username)}`, { body }); box.value = ''; box.oninput(); add([message]); if (chip && !chip.inbox) toast(`The Trust Chip sent this to @${other.username}’s Requests. They’ll see it there and can accept.`); } catch (err) { toast(err.message); }
   };
   $('#dm-photo').onchange = async (e) => {
     const file = e.target.files[0]; e.target.value = '';

@@ -11,6 +11,7 @@ import { parseInput, formatLabel, InputError } from './vendor/tapekit/kernel/src
 import { keccakHex, toChecksumAddress } from './vendor/tapekit/kernel/src/keccak.js';
 import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
 import { MEMBERSHIP_NETLIST, membershipInput, decodeMembershipOutput, membershipRule, readMembershipCircuit } from './membership.js';
+import { TRUST_NETLIST, trustRule, trustInputHex, decodeTrustOutput, readTrustCircuit } from './trust.js';
 
 export const CHAIN_ID = 196;
 export const CHAIN_HEX = '0xc4';
@@ -154,9 +155,11 @@ export const TESTNET_TOKENS = Object.freeze([
 ]);
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
-export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = [], membershipCircuit = null, chainId = CHAIN_ID } = {}) {
+export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = [], membershipCircuit = null, trustCircuit = null, chainId = CHAIN_ID } = {}) {
   const extraHubs = acceptHubs.map(lower);
   const rule = readMembershipCircuit(membershipCircuit);
+  const trustChip = readTrustCircuit(trustCircuit);
+  const trustCache = new Map();
   const chain = createTapeSendChain({ network: XLAYER_MAINNET, fetchImpl, rpcUrls });
   const rpc = chain.rpc;
   let processors = null; // [address] by processor number
@@ -211,6 +214,34 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
       return { ...chain, by: { onchain: true, processor: rule.processor, id: rule.id, name: rule.name, block, agreesWithLocal: chain.member === local.member && chain.vip === local.vip } };
     } catch (e) {
       return { ...local, by: { onchain: false, reason: 'onchain-read-failed', processor: rule.processor, id: rule.id, name: rule.name } };
+    }
+  }
+
+  /**
+   * Ask the Trust Chip on X Layer (eval of the taped-out circuit, after checking its stored netlist
+   * is byte-for-byte Khasi's). Falls back to running the same netlist locally if X Layer can't answer.
+   * Answers depend only on the 14 input bits, so they are cached.
+   */
+  async function decideTrust(v) {
+    const local = trustRule(v);
+    if (!trustChip) return { ...local, by: { onchain: false, reason: 'not-taped-out' } };
+    const hit = trustCache.get(v);
+    if (hit && Date.now() - hit.at < 600_000) return hit.value;
+    try {
+      const block = await rpc.pinBlock();
+      const [stored, out] = await multicall([
+        { target: trustChip.processor, data: SEL.netlist + word(trustChip.id) },
+        { target: trustChip.processor, data: SEL.evalCircuit + word(trustChip.id) + word(0x40) + word(2) + trustInputHex(v).padEnd(64, '0') },
+      ], block);
+      if (!stored.success || !out.success) throw new Error('circuit read failed');
+      const bytesOf = (d) => { const len = Number(BigInt('0x' + d.slice(66, 130))); return '0x' + d.slice(130, 130 + len * 2); };
+      if (bytesOf(stored.data).toLowerCase() !== TRUST_NETLIST) throw new Error('netlist differs');
+      const chain = decodeTrustOutput(parseInt(bytesOf(out.data).slice(2, 4) || '00', 16));
+      const value = { ...chain, by: { onchain: true, processor: trustChip.processor, id: trustChip.id, name: trustChip.name, block, agreesWithLocal: ['inbox', 'canRequest', 'canPost', 'trusted'].every((k) => chain[k] === local[k]) } };
+      trustCache.set(v, { at: Date.now(), value });
+      return value;
+    } catch {
+      return { ...local, by: { onchain: false, reason: 'onchain-read-failed', processor: trustChip.processor, id: trustChip.id, name: trustChip.name } };
     }
   }
 
@@ -469,7 +500,7 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
 
   const hubAllowance = (hub) => (hub && hub.expectedImplementation ? 'accepted' : hub && extraHubs.includes(lower(hub.implementation)) ? 'needs-ack' : 'blocked');
 
-  return { verifyPayment, membershipCircuit: rule, chain, rpc, hubAllowance, site, processorDirectory, processorCircuits, statusSnapshot, membership, findCircuits, resolve, identify, loadMailbox, loadSent, prepareSend, directTarget, receipt, trustStatus };
+  return { verifyPayment, decideTrust, trustCircuit: trustChip, membershipCircuit: rule, chain, rpc, hubAllowance, site, processorDirectory, processorCircuits, statusSnapshot, membership, findCircuits, resolve, identify, loadMailbox, loadSent, prepareSend, directTarget, receipt, trustStatus };
 }
 
 export { endpointId, parseEndpointId, bytesToHex, hexToBytes };

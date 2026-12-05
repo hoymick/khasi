@@ -2,6 +2,7 @@
 // Passwords: PBKDF2-SHA256 with a per-user salt. Sessions: random tokens, only their SHA-256 is stored.
 import { personalMessageHash, recoverAddress } from './vendor/tapekit/send/module/src/keys.js';
 import { membershipRule } from './membership.js';
+import { trustInputs, trustRule, explainInputs, DAY } from './trust.js';
 import { PAY_TOKENS, TESTNET_TOKENS, TESTNET_NODES, TESTNET_CHAIN_ID, createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
 import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
 import { SPACES, spaceBySlug } from './spaces.js';
@@ -325,7 +326,8 @@ export async function handleApi(request, env) {
           me ? db.prepare('SELECT 1 AS y FROM follows WHERE follower_id = ? AND followee_id = ?').bind(me.id, u.id).first() : null,
           me ? db.prepare('SELECT 1 AS y FROM follows WHERE follower_id = ? AND followee_id = ?').bind(u.id, me.id).first() : null,
         ]);
-        return json({ user: publicUser(u, { followers: followers.n, following: following.n, posts: posts.n - (posts.c || 0), comments: posts.c || 0, isFollowing: !!isFollowing, followsYou: !!followsYou, isMe: !!me && me.id === u.id }) });
+        const chip = await askTrust(env, db, u).catch(() => null);
+        return json({ user: publicUser(u, { followers: followers.n, following: following.n, posts: posts.n - (posts.c || 0), comments: posts.c || 0, isFollowing: !!isFollowing, followsYou: !!followsYou, isMe: !!me && me.id === u.id, trusted: !!chip?.trusted, muted: chip ? !chip.canPost : false }) });
       }
       if ((seg[2] === 'followers' || seg[2] === 'following') && seg.length === 3 && method === 'GET') {
         // Who follows this user, or whom this user follows, newest first, with "you follow them" for the viewer.
@@ -343,6 +345,20 @@ export async function handleApi(request, env) {
         const comments = url.searchParams.get('kind') === 'comments';
         const r = await db.prepare(`${POST_SELECT} WHERE p.user_id = ?2 AND p.deleted = 0 AND p.parent_id IS ${comments ? 'NOT ' : ''}NULL AND p.id < ?3 ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, u.id, beforeId(url)).all();
         return json({ posts: r.results.map(postOut) });
+      }
+      if (seg[2] === 'trust' && method === 'GET') {
+        // How the Trust Chip sees this account: every input and output, and whether X Layer decided it.
+        const d = await askTrust(env, db, u);
+        return json({ user: publicUser(u), input: d.input, facts: explainInputs(d.input), outputs: { inbox: d.inbox, canRequest: d.canRequest, canPost: d.canPost, trusted: d.trusted }, decidedBy: d.by });
+      }
+      if (seg[2] === 'report' && method === 'POST') {
+        need();
+        if (u.id === me.id) fail(400, 'You can’t report yourself.');
+        if (!(await allow(db, 'report:' + me.id, 20, 86400))) fail(429, 'You’ve sent a lot of reports today.');
+        const b = await readBody(request);
+        const reason = cleanText(b.reason || '', 280, { field: 'Reason' }) || '';
+        await db.prepare('INSERT INTO reports(reporter_id, user_id, reason, created_at) VALUES(?, ?, ?, ?) ON CONFLICT(reporter_id, user_id) DO UPDATE SET reason = excluded.reason, created_at = excluded.created_at').bind(me.id, u.id, reason, now()).run();
+        return json({ ok: true });
       }
       if (seg[2] === 'follow' && method === 'POST') {
         need();
@@ -412,6 +428,8 @@ export async function handleApi(request, env) {
         if (!Number.isSafeInteger(community) || community < 0 || community > 1e9) fail(400, 'Bad community.');
       }
       if (!(await allow(db, 'post:' + me.id, 30, 600))) fail(429, 'You’re posting very fast. Take a short break.');
+      const chip = await askTrust(env, db, me);
+      if (!chip.canPost) fail(403, `${chipName(chip)} has muted this account: 3 or more people reported it in the last 30 days. You can still read and message.`);
       const row = await db.prepare('INSERT INTO posts(user_id, parent_id, body, created_at, community, space) VALUES(?, ?, ?, ?, ?, ?) RETURNING id').bind(me.id, parentId, body, now(), community, space).first();
       if (space) await db.prepare('INSERT OR IGNORE INTO space_members(slug, user_id, created_at) VALUES(?, ?, ?)').bind(space, me.id, now()).run();
       const full = await db.prepare(`${POST_SELECT} WHERE p.id = ?2`).bind(me.id, row.id).first();
@@ -487,7 +505,8 @@ export async function handleApi(request, env) {
       const caption = cleanText(url.searchParams.get('caption') || '', LIMITS.message, { field: 'Caption' }) || '';
       let bin = '';
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      const row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, created_at) VALUES(?, ?, ?, 'image', ?) RETURNING id, created_at").bind(me.id, other.id, caption, now()).first();
+      const chipP = await askTrust(env, db, me, other);
+      const row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, req, created_at) VALUES(?, ?, ?, 'image', " + (chipP.inbox ? 0 : 1) + ", ?) RETURNING id, created_at").bind(me.id, other.id, caption, now()).first();
       await db.prepare('INSERT INTO message_images(message_id, mime, data) VALUES(?, ?, ?)').bind(row.id, mime, btoa(bin)).run();
       return json({ message: messageOut({ id: row.id, sender_id: me.id, body: caption, kind: 'image', created_at: row.created_at }, me.id) }, 201);
     }
@@ -543,8 +562,10 @@ export async function handleApi(request, env) {
       if (!/^\d{1,12}(\.\d{1,18})?$/.test(amount) || !/[1-9]/.test(amount)) fail(400, 'Enter an amount, like 5 or 0.25.');
       if ((amount.split('.')[1] || '').length > token.decimals) fail(400, `${token.symbol} has ${token.decimals} decimal places at most.`);
       const note = cleanText(b.note || '', 280, { field: 'Note' }) || '';
+      const chip = await askTrust(env, db, me, other);
+      if (!chip.canRequest) fail(403, `${chipName(chip)} says not yet: to ask someone for money, they must follow you, or you need more trust (a linked wallet plus history on Khasi), and fewer than 2 reports. Tap "How the chip sees you" on your profile.`);
       const meta = JSON.stringify({ symbol: token.symbol, amount, to: checksum(me.wallet), ...(testnet ? { network: 'testnet' } : {}) });
-      const row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, meta, created_at) VALUES(?, ?, ?, 'payreq', ?, ?) RETURNING id, created_at").bind(me.id, other.id, note, meta, now()).first();
+      const row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, meta, req, created_at) VALUES(?, ?, ?, 'payreq', ?, ?, ?) RETURNING id, created_at").bind(me.id, other.id, note, meta, chip.inbox ? 0 : 1, now()).first();
       return json({ message: messageOut({ id: row.id, sender_id: me.id, body: note, kind: 'payreq', meta, created_at: row.created_at }, me.id) }, 201);
     }
     if (seg[0] === 'messages' && seg[1]) {
@@ -564,8 +585,9 @@ export async function handleApi(request, env) {
         const body = cleanText(b.body, LIMITS.message, { field: 'Message' });
         if (!body) fail(400, 'Write a message first.');
         if (!(await allow(db, 'dm:' + me.id, 60, 600))) fail(429, 'You’re sending messages very fast. Take a short break.');
-        const row = await db.prepare('INSERT INTO messages(sender_id, recipient_id, body, created_at) VALUES(?, ?, ?, ?) RETURNING id, created_at').bind(me.id, other.id, body, now()).first();
-        return json({ message: { id: row.id, kind: 'text', body, createdAt: row.created_at, mine: true } }, 201);
+        const chip = await askTrust(env, db, me, other);
+        const row = await db.prepare('INSERT INTO messages(sender_id, recipient_id, body, created_at, req) VALUES(?, ?, ?, ?, ?) RETURNING id, created_at').bind(me.id, other.id, body, now(), chip.inbox ? 0 : 1).first();
+        return json({ message: { id: row.id, kind: 'text', body, createdAt: row.created_at, mine: true }, chip: { inbox: chip.inbox, by: chip.by } }, 201);
       }
     }
 
@@ -638,7 +660,28 @@ let defaultTapeout = null;
 const MEMBERSHIP_CIRCUIT = typeof KHASI_MEMBERSHIP_CIRCUIT !== 'undefined' ? KHASI_MEMBERSHIP_CIRCUIT : null;
 let testnetTapeout = null;
 const tapeoutTestnet = (env) => env.khasiTest || (testnetTapeout = testnetTapeout || createKhasi({ rpcUrls: TESTNET_NODES, chainId: TESTNET_CHAIN_ID }));
-const tapeout = (env) => env.khasi || (defaultTapeout = defaultTapeout || createKhasi({ membershipCircuit: MEMBERSHIP_CIRCUIT }));
+const TRUST_CIRCUIT = typeof KHASI_TRUST_CIRCUIT !== 'undefined' ? KHASI_TRUST_CIRCUIT : null;
+const tapeout = (env) => env.khasi || (defaultTapeout = defaultTapeout || createKhasi({ membershipCircuit: MEMBERSHIP_CIRCUIT, trustCircuit: TRUST_CIRCUIT }));
+
+/** Facts Khasi feeds the Trust Chip about `u` (and, for a person-to-person check, whether `other` follows `u`). */
+async function trustFacts(db, u, other = null) {
+  const [act, fol, rep, fb] = await Promise.all([
+    db.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND deleted = 0').bind(u.id).first(),
+    db.prepare('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?').bind(u.id).first(),
+    // reports in the last 30 days from accounts at least a day old, one per reporter
+    db.prepare('SELECT COUNT(*) AS n FROM reports r JOIN users x ON x.id = r.reporter_id WHERE r.user_id = ? AND r.created_at >= ? AND x.created_at <= ?').bind(u.id, now() - 30 * DAY, now() - DAY).first(),
+    other ? db.prepare('SELECT 1 AS y FROM follows WHERE follower_id = ? AND followee_id = ?').bind(other.id, u.id).first() : null,
+  ]);
+  return { circuits: u.wallet ? u.circuits || 0 : 0, ageSeconds: now() - u.created_at, activity: act.n, followers: fol.n, reports: rep.n, wallet: !!u.wallet, followedByOther: !!fb };
+}
+/** Ask the Trust Chip (on X Layer when taped out). Returns { inbox, canRequest, canPost, trusted, by, input }. */
+async function askTrust(env, db, u, other = null) {
+  const input = trustInputs(await trustFacts(db, u, other));
+  const k = tapeout(env);
+  const d = k.decideTrust ? await k.decideTrust(input) : { ...trustRule(input), by: { onchain: false, reason: 'not-taped-out' } };
+  return { ...d, input };
+}
+const chipName = (d) => (d.by?.name ? `the Trust Chip (${d.by.name})` : 'the Trust Chip');
 
 /**
  * Check that `tx` is a successful X Layer transaction whose hub Sent log carries this exact post,
@@ -651,10 +694,12 @@ function formatUnits(raw, decimals) {
   const whole = v / base, frac = (v % base).toString().padStart(decimals, '0').replace(/0+$/, '').slice(0, 6);
   return whole.toString() + (frac ? '.' + frac : '');
 }
-// A chat is a request when you don't follow them, have never written to them, and haven't accepted it.
+// A chat is a request when the Trust Chip sent every message from them to Requests (messages.req),
+// you don't follow them, you have never written to them, and you haven't accepted it.
 // ?1 = me; u.id = the other person.
 const REQUEST_SQL = `(NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ?1 AND f.followee_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM messages s WHERE s.sender_id = ?1 AND s.recipient_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM messages t WHERE t.sender_id = u.id AND t.recipient_id = ?1 AND t.req = 0)
   AND NOT EXISTS (SELECT 1 FROM dm_state a WHERE a.user_id = ?1 AND a.other_id = u.id AND a.state = 'accepted'))`;
 function messageOut(m, meId) {
   const out = { id: m.id, kind: m.kind || 'text', body: m.body, createdAt: m.created_at, mine: m.sender_id === meId };

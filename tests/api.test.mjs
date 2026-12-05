@@ -474,6 +474,10 @@ test('payment requests: a card with the amount, only from a linked wallet, check
   for (const [x, n] of [[a, 'amy'], [b, 'bob']]) await x.post('/api/register', { username: n, password: 'longenough' });
   assert.equal((await a.post('/api/messages/bob/request', { symbol: 'OKB', amount: '1' })).status, 400);
   await env.DB.prepare('UPDATE users SET wallet = ? WHERE username = ?').bind('0x' + 'a'.repeat(40), 'amy').run();
+  // a brand-new account can't ask a stranger for money: the Trust Chip says no
+  const no = await a.post('/api/messages/bob/request', { symbol: 'USDC', amount: '2.5', network: 'testnet' });
+  assert.equal(no.status, 403); assert.match(no.data.error, /Trust Chip/);
+  await b.post('/api/users/amy/follow', { follow: true });
   const r = await a.post('/api/messages/bob/request', { symbol: 'USDC', amount: '2.5', note: 'lunch', network: 'testnet' });
   assert.equal(r.status, 201);
   assert.deepEqual(r.data.message.payreq, { symbol: 'USDC', amount: '2.5', to: '0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa', network: 'testnet' });
@@ -498,4 +502,49 @@ test('followers list says who follows you back', async () => {
   const ben = f.find((u) => u.username === 'ben'), cat = f.find((u) => u.username === 'cat');
   assert.equal(ben.followsYou, true); assert.equal(ben.isFollowing, false);
   assert.equal(cat.followsYou, true); assert.equal(cat.isFollowing, true);
+});
+
+test('Trust Chip: strangers go to Requests, trusted senders reach the inbox, reports mute, all explained', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), c = client(env);
+  for (const [x, n] of [[a, 'ann'], [b, 'ben'], [c, 'old']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  // ben is brand new: his message waits in ann's Requests
+  const m1 = await b.post('/api/messages/ann', { body: 'hi' });
+  assert.equal(m1.data.chip.inbox, false);
+  assert.equal((await a.get('/api/messages')).data.conversations[0].request, true);
+  // "old" has a 40-day-old account, a wallet, 2 circuits and some posts: T = 2 + 2 + 1 + 0 + 1 = 6 -> inbox, trusted
+  await env.DB.prepare('UPDATE users SET created_at = ?, wallet = ?, circuits = 2 WHERE username = ?').bind(Math.floor(Date.now() / 1000) - 40 * 86400, '0x' + 'c'.repeat(40), 'old').run();
+  for (let i = 0; i < 5; i++) await c.post('/api/posts', { body: 'post ' + i });
+  const m2 = await c.post('/api/messages/ann', { body: 'hello ann' });
+  assert.equal(m2.data.chip.inbox, true);
+  assert.equal((await a.get('/api/messages')).data.conversations.find((x) => x.user.username === 'old').request, false);
+  const t = (await a.get('/api/users/old/trust')).data;
+  assert.equal(t.outputs.trusted, true); assert.equal(t.facts.points, 6); assert.equal(t.facts.age, '30 days or more');
+  assert.equal(t.decidedBy.onchain, false);
+  assert.equal((await a.get('/api/users/old')).data.user.trusted, true);
+  // three reports from accounts at least a day old mute "old"
+  const reporters = [];
+  for (const [j, n] of ['rep1', 'rep2', 'rep3'].entries()) { const x = client(env); await x.post('/api/register', { username: n, password: 'longenough' }, { ip: '9.9.9.' + j }); reporters.push(x); }
+  await env.DB.prepare("UPDATE users SET created_at = created_at - 2 * 86400 WHERE username IN ('rep1','rep2','rep3')").run();
+  assert.equal((await c.post('/api/users/old/report', {})).status, 400);
+  for (const x of reporters) assert.equal((await x.post('/api/users/old/report', { reason: 'spam' })).status, 200);
+  const muted = await c.post('/api/posts', { body: 'can I still post?' });
+  assert.equal(muted.status, 403); assert.match(muted.data.error, /muted/);
+  assert.equal((await a.get('/api/users/old/trust')).data.outputs.canPost, false);
+  // reports from brand-new accounts don't count
+  const env2 = envWith(); const v = client(env2); await v.post('/api/register', { username: 'vic', password: 'longenough' });
+  for (const [j, n] of ['sib1', 'sib2', 'sib3'].entries()) { const x = client(env2); await x.post('/api/register', { username: n, password: 'longenough' }, { ip: '8.8.8.' + j }); assert.equal((await x.post('/api/users/vic/report', {})).status, 200); }
+  assert.equal((await v.post('/api/posts', { body: 'still here' })).status, 201);
+});
+
+test('Trust Chip uses X Layer when it can, and falls back to the same netlist', async () => {
+  const seen = [];
+  const khasi = { decideTrust: async (v) => { seen.push(v); return { inbox: true, canRequest: false, canPost: true, trusted: false, by: { onchain: true, name: '14.2.101', block: 7 } }; } };
+  const env = { DB: createD1(), khasi };
+  const a = client(env), b = client(env);
+  await a.post('/api/register', { username: 'ann', password: 'longenough' }); await b.post('/api/register', { username: 'ben', password: 'longenough' });
+  const r = await b.post('/api/messages/ann', { body: 'hi' });
+  assert.equal(r.data.chip.inbox, true); assert.equal(r.data.chip.by.name, '14.2.101');
+  assert.equal(seen.length, 1);
+  assert.equal((await a.get('/api/users/ben/trust')).data.decidedBy.onchain, true);
 });
