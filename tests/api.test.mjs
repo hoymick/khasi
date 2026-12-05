@@ -375,3 +375,19 @@ test('payments in direct messages are verified on X Layer and shared once', asyn
   assert.equal(thread.data.messages[0].kind, 'payment'); assert.equal(thread.data.messages[0].mine, false);
   assert.equal((await b.get('/api/messages')).data.conversations[0].last.body, '💸 2.5 USD₮0 · for lunch');
 });
+
+test('profiles keep posts and comments apart', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env);
+  await a.post('/api/register', { username: 'amy', password: 'longenough' });
+  await b.post('/api/register', { username: 'bob', password: 'longenough' });
+  const post = (await b.post('/api/posts', { body: 'bob says gm' })).data.post;
+  await a.post('/api/posts', { body: 'amy posts' });
+  await a.post('/api/posts', { body: 'nice one', parentId: post.id });
+  const u = (await a.get('/api/users/amy')).data.user;
+  assert.equal(u.posts, 1); assert.equal(u.comments, 1);
+  assert.deepEqual((await a.get('/api/users/amy/posts')).data.posts.map((p) => p.body), ['amy posts']);
+  const c = (await a.get('/api/users/amy/posts?kind=comments')).data.posts;
+  assert.deepEqual(c.map((p) => [p.body, p.replyTo, p.parentId]), [['nice one', 'bob', post.id]]);
+  assert.deepEqual((await a.get('/api/feed')).data.posts.map((p) => p.body).sort(), ['amy posts', 'bob says gm']);
+});

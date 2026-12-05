@@ -125,11 +125,12 @@ const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, 
   u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, u.role,
   (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM posts r WHERE r.parent_id = p.id AND r.deleted = 0) AS replies,
-  EXISTS(SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?1) AS liked
+  EXISTS(SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ?1) AS liked,
+  (SELECT pu.username FROM posts pp JOIN users pu ON pu.id = pp.user_id WHERE pp.id = p.parent_id) AS parent_author
   FROM posts p JOIN users u ON u.id = p.user_id`;
 function postOut(r) {
   return {
-    id: r.id, parentId: r.parent_id, body: r.deleted ? '' : r.body, deleted: !!r.deleted, createdAt: r.created_at,
+    id: r.id, parentId: r.parent_id, replyTo: r.parent_author || null, body: r.deleted ? '' : r.body, deleted: !!r.deleted, createdAt: r.created_at,
     community: r.community ?? null, space: r.space || null, holder: r.community != null && !!r.wallet && String(r.processors || '').includes(',' + r.community + ','),
     likes: r.likes, replies: r.replies, liked: !!r.liked,
     onchain: r.onchain_tx ? { tx: r.onchain_tx, from: r.onchain_from } : null,
@@ -319,14 +320,15 @@ export async function handleApi(request, env) {
         const [followers, following, posts, isFollowing, followsYou] = await Promise.all([
           db.prepare('SELECT COUNT(*) AS n FROM follows WHERE followee_id = ?').bind(u.id).first(),
           db.prepare('SELECT COUNT(*) AS n FROM follows WHERE follower_id = ?').bind(u.id).first(),
-          db.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id = ? AND deleted = 0').bind(u.id).first(),
+          db.prepare('SELECT COUNT(*) AS n, SUM(parent_id IS NOT NULL) AS c FROM posts WHERE user_id = ? AND deleted = 0').bind(u.id).first(),
           me ? db.prepare('SELECT 1 AS y FROM follows WHERE follower_id = ? AND followee_id = ?').bind(me.id, u.id).first() : null,
           me ? db.prepare('SELECT 1 AS y FROM follows WHERE follower_id = ? AND followee_id = ?').bind(u.id, me.id).first() : null,
         ]);
-        return json({ user: publicUser(u, { followers: followers.n, following: following.n, posts: posts.n, isFollowing: !!isFollowing, followsYou: !!followsYou, isMe: !!me && me.id === u.id }) });
+        return json({ user: publicUser(u, { followers: followers.n, following: following.n, posts: posts.n - (posts.c || 0), comments: posts.c || 0, isFollowing: !!isFollowing, followsYou: !!followsYou, isMe: !!me && me.id === u.id }) });
       }
       if (seg[2] === 'posts' && method === 'GET') {
-        const r = await db.prepare(`${POST_SELECT} WHERE p.user_id = ?2 AND p.deleted = 0 AND p.id < ?3 ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, u.id, beforeId(url)).all();
+        const comments = url.searchParams.get('kind') === 'comments';
+        const r = await db.prepare(`${POST_SELECT} WHERE p.user_id = ?2 AND p.deleted = 0 AND p.parent_id IS ${comments ? 'NOT ' : ''}NULL AND p.id < ?3 ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, u.id, beforeId(url)).all();
         return json({ posts: r.results.map(postOut) });
       }
       if (seg[2] === 'follow' && method === 'POST') {

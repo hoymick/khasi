@@ -519,7 +519,7 @@ function tapeCardsIn(root) {
 }
 function socialPostHTML(p, { link = true } = {}) {
   const mine = me && p.author.username.toLowerCase() === me.username.toLowerCase();
-  const counts = p.likes || p.replies ? `<div class="post-counts"><span>${p.likes ? `<b class="heart">♥</b> <span class="n-likes">${p.likes}</span>` : '<span class="n-likes"></span>'}</span><button class="textlink" data-open="${p.id}">${p.replies ? `${p.replies} ${p.replies === 1 ? 'reply' : 'replies'}` : ''}</button></div>` : `<div class="post-counts" hidden><span><b class="heart">♥</b> <span class="n-likes"></span></span></div>`;
+  const counts = p.likes || p.replies ? `<div class="post-counts"><span>${p.likes ? `<b class="heart">♥</b> <span class="n-likes">${p.likes}</span>` : '<span class="n-likes"></span>'}</span><button class="textlink" data-open="${p.id}">${p.replies ? `${p.replies} ${p.replies === 1 ? 'comment' : 'comments'}` : ''}</button></div>` : `<div class="post-counts" hidden><span><b class="heart">♥</b> <span class="n-likes"></span></span></div>`;
   const sp = p.space ? spaceBySlug(p.space) : null;
   const where = sp ? ` · in <button class="textlink" data-space="${sp.slug}">${sp.emoji} ${esc(sp.name)}</button>` : p.community != null ? ` · in <button class="textlink" data-cpu="${p.community}">Processor ${p.community}</button>${p.holder ? ' <b class="badge holder" title="Verified holder of a circuit in this processor">⛓ Holder</b>' : ''}` : '';
   return `<article class="post fb" data-post="${p.id}" data-time="${p.createdAt}"><div class="post-top">${authorHTML(p.author, timeAgo(p.createdAt) + ' · 🌐', where)}${mine ? `<button class="more" data-menu="${p.id}" aria-label="Post options">•••</button>` : ''}</div><p class="post-body ${link ? 'clickable' : ''}" ${link ? `data-open="${p.id}"` : ''}>${linkifyTape(p.body)}</p>${tapeNames(p.body).slice(0, 1).map((n) => `<div class="tape-card" data-tapecard="${n}"><span class="muted">Looking up ${esc(n)}.tape on X Layer…</span></div>`).join('')}${p.onchain ? `<a class="onchain-tag" href="${EXPLORER}/tx/${esc(p.onchain.tx)}" target="_blank" rel="noopener">⛓ Also onchain on X Layer from ${esc(p.onchain.from)} ↗</a>` : ''}${counts}<div class="post-actions"><button class="act ${p.liked ? 'on' : ''}" data-like="${p.id}" aria-pressed="${p.liked}">${p.liked ? '♥' : '♡'} Like</button><button class="act" data-open="${p.id}">💬 Comment</button><button class="act" data-share="${p.id}">↗ Share</button></div></article>`;
@@ -552,6 +552,35 @@ function bindPosts(root = document) {
       $('#menu-delete').onclick = async (ev) => { if (!confirmDelete(ev.target)) return; closePopover(); try { await api('POST', `/api/posts/${b.dataset.menu}/delete`); b.closest('.post').remove(); toast('Post deleted.'); } catch (err) { toast(err.message); } };
     };
   });
+}
+// ---------- comments: a compact thread under a post, never full post cards ----------
+function commentHTML(c) {
+  const mine = me && c.author.username.toLowerCase() === me.username.toLowerCase();
+  return `<div class="comment" data-comment="${c.id}"><button class="avatar small" data-user="${esc(c.author.username)}" aria-label="@${esc(c.author.username)}">${face(c.author)}</button><div class="comment-main"><div class="comment-bubble"><div class="comment-who"><button class="comment-name" data-user="${esc(c.author.username)}">${esc(c.author.displayName)}</button> ${teamBadge(c.author)}${c.author.tapeout?.vip ? '<b class="badge vip">VIP</b>' : ''}</div><p>${linkifyTape(c.body)}</p></div><div class="comment-meta"><span>${esc(timeAgo(c.createdAt))}</span><button class="clink ${c.liked ? 'on' : ''}" data-clike="${c.id}">${c.liked ? 'Liked' : 'Like'}</button><span class="clikes" ${c.likes ? '' : 'hidden'}>♥ <span>${c.likes}</span></span>${mine ? `<button class="clink" data-cdel="${c.id}">Delete</button>` : ''}</div></div></div>`;
+}
+function bindComments(root) {
+  bindPosts(root);
+  root.querySelectorAll('[data-clike]').forEach((b) => {
+    b.onclick = async () => {
+      if (!me) return navigate('login');
+      const on = !b.classList.contains('on');
+      try {
+        const r = await api('POST', `/api/posts/${b.dataset.clike}/like`, { like: on });
+        b.classList.toggle('on', r.liked); b.textContent = r.liked ? 'Liked' : 'Like';
+        const n = b.parentElement.querySelector('.clikes'); n.hidden = !r.likes; n.querySelector('span').textContent = r.likes;
+      } catch (e) { toast(e.message); }
+    };
+  });
+  root.querySelectorAll('[data-cdel]').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirmDelete(b)) return;
+      try { await api('POST', `/api/posts/${b.dataset.cdel}/delete`); b.closest('.comment').remove(); toast('Comment deleted.'); } catch (e) { toast(e.message); }
+    };
+  });
+}
+// A comment on a profile: what it was said on, then the comment itself.
+function profileCommentHTML(c) {
+  return `<div class="post fb comment-card"><button class="comment-context" data-open="${c.parentId}">💬 Commented on ${c.replyTo ? `@${esc(c.replyTo)}’s` : 'a'} post ›</button>${commentHTML(c)}</div>`;
 }
 function confirmDelete(b) { if (b.dataset.sure) return true; b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Delete'; } }, 4000); return false; }
 
@@ -672,17 +701,17 @@ async function mergeOnchain(version) {
     bind(); bindPosts($('#feed'));
   } catch { /* the onchain Square is optional in the feed */ }
 }
-async function loadSocialFeed(path, version, before) {
+async function loadSocialFeed(path, version, before, render = socialPostHTML) {
   try {
     const r = await api('GET', path + (before ? `${path.includes('?') ? '&' : '?'}before=${before}` : ''));
     if (version !== routeID) return;
-    const html = r.posts.map((p) => socialPostHTML(p)).join('');
-    if (!before) $('#feed').innerHTML = html || `<div class="empty"><h3>Nothing here yet.</h3><p>${path.includes('following') ? 'Follow people to see their posts here.' : path.includes('scope=communities') ? 'Join a community to see its posts here. <button class="textlink" data-view="communities">Browse communities</button>' : path.includes('vip') ? 'No posts from VIP holders yet.' : 'Be the first to post.'}</p></div>`;
+    const html = r.posts.map((p) => render(p)).join('');
+    if (!before) $('#feed').innerHTML = html || `<div class="empty"><h3>Nothing here yet.</h3><p>${path.includes('following') ? 'Follow people to see their posts here.' : path.includes('scope=communities') ? 'Join a community to see its posts here. <button class="textlink" data-view="communities">Browse communities</button>' : path.includes('vip') ? 'No posts from VIP holders yet.' : path.includes('kind=comments') ? 'No comments yet.' : 'Be the first to post.'}</p></div>`;
     else $('#feed').insertAdjacentHTML('beforeend', html);
     const last = r.posts[r.posts.length - 1];
     $('#older').innerHTML = r.posts.length >= 30 ? '<button class="btn secondary" id="load-older" style="margin-top:18px">Older posts ↓</button>' : '';
-    if ($('#load-older')) $('#load-older').onclick = () => loadSocialFeed(path, version, last.id);
-    bindPosts($('#feed')); bind();
+    if ($('#load-older')) $('#load-older').onclick = () => loadSocialFeed(path, version, last.id, render);
+    bindComments($('#feed')); bind();
   } catch (e) { if (version === routeID) $('#feed').innerHTML = `<div class="info-box">${esc(e.message)}</div>`; }
 }
 
@@ -691,24 +720,62 @@ async function postPage(id, version) {
   const r = await api('GET', `/api/posts/${encodeURIComponent(id)}`);
   if (version !== routeID) return;
   const p = r.post;
-  app.innerHTML = `<section class="page narrow"><button class="textbtn" id="back">← Back</button>${r.parent ? `<div class="feed parent">${socialPostHTML(r.parent)}</div>` : ''}<div class="feed">${p.deleted ? '<div class="empty"><h3>This post was deleted.</h3></div>' : socialPostHTML(p, { link: false })}</div>${me && !p.deleted ? `<h2 class="sub">Reply</h2>${socialComposer({ id: 'reply-form', parentId: p.id, placeholder: 'Write your reply…' })}` : !me ? '<div class="info-box"><button class="textbtn" data-view="login">Log in</button> to reply.</div>' : ''}<h2 class="sub">Replies</h2><div id="replies" class="feed">${r.replies.length ? r.replies.map((x) => socialPostHTML(x)).join('') : '<p class="page-intro">No replies yet.</p>'}</div></section>`;
+  const head = p.parentId && !p.deleted
+    ? `<div class="info-box parent-note">This is a comment. <button class="textlink" data-open="${p.parentId}">See the post it’s on ›</button></div><div class="post fb">${commentHTML(p)}</div>`
+    : `<div class="feed">${p.deleted ? '<div class="empty"><h3>This post was deleted.</h3></div>' : socialPostHTML(p, { link: false })}</div>`;
+  const n = r.replies.length;
+  app.innerHTML = `<section class="page narrow"><button class="textbtn" id="back">← Back</button>${head}
+    <div class="form-panel comments-panel"><h2 class="comments-title">Comments <span id="c-count">${n ? n : ''}</span></h2>
+    <div id="replies" class="comments">${n ? r.replies.map(commentHTML).join('') : '<p class="page-intro" id="no-comments">No comments yet. Be the first.</p>'}</div>
+    ${me && !p.deleted ? `<form class="comment-form" id="comment-form"><span class="avatar small">${face(me)}</span><textarea name="body" rows="1" maxlength="1000" placeholder="Write a comment…" required></textarea><button class="btn">Post</button></form>` : !me ? '<div class="info-box"><button class="textbtn" data-view="login">Log in</button> to comment.</div>' : ''}</div></section>`;
   $('#back').onclick = () => history.back();
-  bind(); bindPosts(app);
-  bindComposer('reply-form', { parentId: p.id, onPosted: (x) => { if (!$('#replies .post')) $('#replies').innerHTML = ''; $('#replies').insertAdjacentHTML('beforeend', socialPostHTML(x)); bindPosts($('#replies')); } });
+  bind(); bindPosts(app); bindComments($('#replies'));
+  const f = $('#comment-form');
+  if (f) {
+    const box = f.elements.body;
+    box.oninput = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 180) + 'px'; };
+    box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const body = box.value.trim();
+      if (!body) return;
+      const btn = f.querySelector('button'); btn.disabled = true;
+      try {
+        const { post } = await api('POST', '/api/posts', { body, parentId: p.id });
+        if ($('#no-comments')) $('#no-comments').remove();
+        $('#replies').insertAdjacentHTML('beforeend', commentHTML(post));
+        bindComments($('#replies').lastElementChild.parentElement);
+        const total = $('#replies').querySelectorAll('.comment').length;
+        $('#c-count').textContent = total;
+        const counts = app.querySelector(`.post[data-post="${p.id}"] .post-counts`);
+        if (counts) { counts.hidden = false; const b = counts.querySelector('[data-open]'); if (b) b.textContent = `${total} ${total === 1 ? 'comment' : 'comments'}`; }
+        box.value = ''; box.oninput();
+      } catch (err) { toast(err.message); } finally { btn.disabled = false; }
+    };
+  }
 }
 
 async function userPage(username, version) {
   app.innerHTML = '<section class="page"><p class="page-intro">Loading profile…</p></section>';
   const { user: u } = await api('GET', `/api/users/${encodeURIComponent(username)}`);
   if (version !== routeID) return;
-  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b id="followers">${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><h2 class="sub">Posts</h2><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
+  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b>${u.comments || 0}</b> comments</span><span><b id="followers">${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><div class="feed-tabs profile-tabs"><button class="filter active" data-ptab="posts">Posts</button><button class="filter" data-ptab="comments">Comments</button></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
   bind();
   $$('[data-dm]').forEach((b) => { b.onclick = () => navigate('messages=' + b.dataset.dm); });
   if ($('#follow')) $('#follow').onclick = async () => {
     const b = $('#follow'), on = b.textContent !== 'Following';
     try { await api('POST', `/api/users/${encodeURIComponent(u.username)}/follow`, { follow: on }); b.textContent = on ? 'Following' : 'Follow'; b.classList.toggle('secondary', on); $('#followers').textContent = Number($('#followers').textContent) + (on ? 1 : -1); } catch (e) { toast(e.message); }
   };
-  await loadSocialFeed(`/api/users/${encodeURIComponent(u.username)}/posts`, version);
+  const base = `/api/users/${encodeURIComponent(u.username)}/posts`;
+  $$('[data-ptab]').forEach((b) => {
+    b.onclick = () => {
+      $$('[data-ptab]').forEach((x) => x.classList.toggle('active', x === b));
+      $('#feed').innerHTML = '<p class="page-intro">Loading…</p>'; $('#older').innerHTML = '';
+      if (b.dataset.ptab === 'comments') loadSocialFeed(base + '?kind=comments', version, undefined, profileCommentHTML);
+      else loadSocialFeed(base, version);
+    };
+  });
+  await loadSocialFeed(base, version);
 }
 
 async function messagesPage(version) {
