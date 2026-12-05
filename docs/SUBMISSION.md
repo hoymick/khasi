@@ -48,7 +48,8 @@ Khasi is a free social app, laid out like Facebook, built around TapeOut. Anyone
 
 ### Messaging
 - **Private direct messages** with unread counts and a clean conversation list.
-- **Message requests:** messages from people you don't follow, and haven't written to, wait in a **Requests** tab until you **Accept** or **Delete** them, so strangers can't flood your inbox.
+- **Message requests, decided by the Trust Chip:** whether a message from someone you don't follow reaches your inbox or waits in **Requests** is decided by Khasi's second circuit, the 172-gate Trust Chip, from the sender's circuits, account age, activity, followers, reports and wallet. You can **Accept** or **Delete** requests.
+- **The Trust Chip also decides** who may ask for money in chat, who is muted by reports (3 or more from real accounts in 30 days), and who earns the **Trusted** badge. Anyone can open **How the Trust Chip sees @name** to see every input and answer, and whether X Layer decided it.
 - **📷 Photos in chat,** shrunk in the browser, stored privately, and served only to the two people in the chat.
 - **💸 Pay in chat:** send OKB, USD₮0, USDT or USDC on X Layer, wallet to wallet. Khasi never holds funds.
   - It pays only to a wallet the recipient has proved is theirs by signing.
@@ -101,12 +102,13 @@ No billing exists yet, and no revenue or user numbers are claimed.
 
 ## Proof and verification
 
-- **67 automated tests pass.** They cover:
+- **72 automated tests pass.** They cover:
   - accounts, sessions, rate limits and cross-site refusal;
   - posts, comments, likes, follows (with follow-back info), followers and following lists, DMs, message requests and notifications;
   - chat photos (privacy), chat payments (verification, refusal of forged, failed and foreign transactions, one-time use) test-money payments on X Layer testnet (including test USDC) and payment requests;
   - the signed wallet link and holder badges;
   - onchain-post verification against forged receipts;
+  - the Trust Chip against its written rule on all 16,384 inputs, chip-routed DMs, gated payment requests, reports and muting;
   - TapeKit's TAP-10 vectors;
   - the membership circuit against all 256 inputs, matching TAP-02's reference evaluator, and the onchain decision path, including refusing a circuit whose stored netlist differs.
 - **4 live mainnet read tests** also pass.

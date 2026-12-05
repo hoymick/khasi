@@ -12,7 +12,26 @@ Free to join with a username and password. TapeOut runs through everything: your
 | **X** | [@Khasiontape](https://x.com/Khasiontape) |
 | **Demo video** | [Watch the 2:40 demo on YouTube](https://www.youtube.com/watch?v=Yw5-0Fuwg0g) |
 
-Built for **X Layer TapeOut Accelerate** (Build X Series). The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
+Built for **X Layer TapeOut Accelerate** (Build X Series).
+
+## Judges, start here (2 minutes, no wallet)
+
+1. **Watch the 2:40 demo:** https://www.youtube.com/watch?v=Yw5-0Fuwg0g
+2. **Join:** open https://khasi.hoymick240.workers.dev, tap **Create new account**, pick a username and password. No wallet.
+3. **See a chip decide:** open any profile, e.g. [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi), and tap **How the Trust Chip sees @sisi**. Every input Khasi feeds the chip, every answer, and whether X Layer decided it.
+4. **Feel it:** message someone. The Trust Chip decides whether it lands in their inbox or their **Requests**. A brand-new account can't ask strangers for money until the chip says so.
+5. **Check the chain:** the membership chip **13.2.101** and its onchain edition [13-2-101.tapekit.org](https://13-2-101.tapekit.org); every transaction is listed under [Onchain proof](#onchain-proof-x-layer-mainnet).
+
+**Two circuits run Khasi's rules, not Khasi's server:**
+
+| Chip | Gates | Inputs → outputs | What it decides |
+|---|---|---|---|
+| **Membership, 13.2.101** | 23 NAND | circuits held → MEMBER, VIP | badges, VIP feed and lounge |
+| **Trust Chip** (`circuit/khasi-trust.json`) | 172 NAND | circuits held, account age, activity, followers, reports, wallet, "follows you" → INBOX, CAN_REQUEST, CAN_POST, TRUSTED | whether a message reaches the inbox or Requests; who may ask for money; who is muted by reports; the Trusted badge |
+
+Both netlists are checked on every possible input (256 and 16,384) by the test suite. When a chip is taped out, Khasi reads its stored netlist from X Layer, checks it is byte-for-byte Khasi's, then asks its `eval()`; if X Layer can't answer, it runs the same netlist itself and says so.
+
+ The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 
 ## Features
 
@@ -25,14 +44,15 @@ Built for **X Layer TapeOut Accelerate** (Build X Series). The full write-up is 
 - **Notifications:** for likes, comments and new followers.
 - **Communities:** six official ones (🛠 TapeOut Builders, ⚡ X Layer Hub, 🌐 .tape Sites, 💎 Circuit Collectors, 🧩 DeWEB & TapeSend Devs, 👋 New to TapeOut), plus one for every TapeOut processor, where verified holders get a ⛓ Holder badge.
 - **Direct messages** with unread counts.
-- **Message requests:** messages from people you don't follow, and haven't written to, wait in a **Requests** tab. **Accept** moves the chat to your inbox (replying also accepts); **Delete** hides it until that person writes again.
+- **Message requests, decided by the Trust Chip:** the chip decides whether a message from someone you don't follow reaches your inbox or waits in a **Requests** tab. **Accept** moves the chat to your inbox (replying also accepts); **Delete** hides it until that person writes again.
 - **📷 Photos in chat:** shrunk in the browser, stored privately, and served only to the two people in the chat.
 - **💸 Pay in chat:** OKB, USD₮0, USDT or USDC on X Layer, wallet to wallet; Khasi never holds funds.
   - It pays only to the recipient's signed, linked wallet, and is dry-run before the wallet opens.
   - It appears in the chat only after the server confirms the transfer on agreeing X Layer nodes, and each transaction can be shown once.
   - **Test money** sends free test OKB or test USDC on X Layer testnet (chain 1952) instead. Test USDC is Circle's official testnet USDC (`0xDec90b78111Ba2fc6FC6d84d8B9ec159A2d4b9B3`, checked on chain 1952). Test payments are checked against the testnet, labelled TEST, and kept apart from real ones. No official testnet USDT or USD₮0 is known, so those stay off in test mode.
   - Every chat links to the [X Layer testnet faucet](https://web3.okx.com/xlayer/faucet) so anyone can get free test OKB and practise.
-- **🧾 Request money in chat:** ask someone to pay you an amount in any supported token (or test token). They get a card with a one-tap **Pay** that opens the pay window already filled in. Nothing moves until they pay, from their wallet to your linked one.
+- **Reports and the Trust Chip:** anyone can report an account (one report per person; accounts younger than a day don't count). Two reports in 30 days stop the account's messages reaching inboxes and stop it asking for money; three mute its posts. Every decision is shown in **How the Trust Chip sees @name**.
+- **🧾 Request money in chat** (allowed when the Trust Chip says so): ask someone to pay you an amount in any supported token (or test token). They get a card with a one-tap **Pay** that opens the pay window already filled in. Nothing moves until they pay, from their wallet to your linked one.
 - **Wallet stays connected:** Khasi remembers the wallet you chose and reconnects it silently after a reload (no popup), until you press Disconnect.
 - **Real users only:** the sample accounts used during development have been deleted from the live site.
 
@@ -100,7 +120,7 @@ Evidence: `deployments/xlayer-mainnet-checks.json`.
 
 ```
 npm ci
-npm test               # 67 unit tests + TapeKit TAP-10 vectors + the circuit against TAP-02's reference (offline)
+npm test               # 72 unit tests + TapeKit TAP-10 vectors + the circuit against TAP-02's reference (offline)
 npm run test:mainnet   # read-only checks against X Layer mainnet
 npm run build          # DeWEB edition, Cloudflare Worker and browser bundle
 npm run dev            # local preview on :3000 (in-memory SQLite stand-in for D1)
