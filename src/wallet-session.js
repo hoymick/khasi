@@ -46,6 +46,8 @@ export function createWalletSession({isAddress,getAddress,onChange=()=>{}}){
       finally{if(pending===operation)pending=null;}
     })();pending=operation;return operation;
   }
+  // Silent reconnect after a reload: pick the remembered wallet and read eth_accounts only. Never prompts.
+  function restore(next){if(!next||typeof next.request!=='function')return Promise.resolve(snapshot());if(provider!==next)choose(next);return refresh();}
   function disconnect(){detach();epoch++;revision++;pending=null;provider=null;address=null;status='disconnected';emit('local-disconnect');}
-  return{connect,refresh,disconnect,snapshot,reauthorize:()=>provider?connect(provider,{renew:true}):Promise.reject(Error('Connect a wallet first.'))};
+  return{connect,refresh,restore,disconnect,snapshot,reauthorize:()=>provider?connect(provider,{renew:true}):Promise.reject(Error('Connect a wallet first.'))};
 }

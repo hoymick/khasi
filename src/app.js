@@ -87,6 +87,7 @@ const syncWallet = () => { if (walletSession.snapshot().provider) void walletSes
 window.addEventListener('focus', syncWallet);
 window.addEventListener('pageshow', syncWallet);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncWallet(); });
+void restoreWallet();
 
 // ---------- small UI helpers ----------
 function toast(s) { $('#toast').textContent = s; $('#toast').classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('#toast').classList.remove('show'), 5000); }
@@ -188,24 +189,41 @@ function walletOptions() {
       <button class="btn fullwidth" id="recheck">Recheck circuits ↻</button><button class="wallet-option" id="wallet-reauthorize">Refresh wallet permissions ↗</button><button class="wallet-option" id="disconnect">Disconnect</button>`);
     $('#recheck').onclick = () => { dialog.close(); void loadMembership({ fresh: true }); toast('Rechecking your circuits…'); };
     $('#wallet-reauthorize').onclick = async () => { try { await walletSession.reauthorize(); dialog.close(); toast('Wallet permissions refreshed.'); } catch (e) { toast(errorText(e)); } };
-    $('#disconnect').onclick = () => { walletSession.disconnect(); dialog.close(); };
+    $('#disconnect').onclick = () => { store.set('khasi-wallet', null); walletSession.disconnect(); dialog.close(); };
     $$('#dialog [data-tape]').forEach((b) => { b.onclick = () => { dialog.close(); navigate('tape=' + b.dataset.tape); }; });
     return;
   }
   walletPickerOpen = true; requestWallets(); renderWalletPicker();
 }
-function renderWalletPicker() {
+function walletChoices() {
   const opts = [...discovered];
   const add = (name, provider) => { if (provider && typeof provider.request === 'function' && !opts.some((o) => o.provider === provider || o.info.name?.toLowerCase() === name.toLowerCase())) opts.push({ info: { name }, provider }); };
   add('OKX Wallet', window.okxwallet?.ethereum || window.okxwallet);
   for (const p of window.ethereum?.providers || [window.ethereum]) add(p?.isMetaMask ? 'MetaMask' : 'Browser wallet', p);
+  return opts;
+}
+const walletKey = (o) => o?.info?.rdns || o?.info?.name || '';
+// Reconnect the wallet chosen last time, silently (eth_accounts only, no popup), until the user presses Disconnect.
+async function restoreWallet() {
+  const want = store.get('khasi-wallet', null);
+  if (!want || address) return;
+  for (const wait of [300, 1200, 3000]) {
+    requestWallets();
+    await new Promise((r) => setTimeout(r, wait));
+    if (address) return;
+    const o = walletChoices().find((x) => walletKey(x) === want);
+    if (o) { try { await walletSession.restore(o.provider); } catch { /* wallet locked or permission revoked: stay disconnected */ } return; }
+  }
+}
+function renderWalletPicker() {
+  const opts = walletChoices();
   modal(`<div class="eyebrow">YOUR CIRCUIT IS YOUR CARD</div><h2>Connect your wallet.</h2><p>Choose the wallet that holds your TapeOut circuit. Khasi asks for your address only. Checking membership needs no signature and no transaction.</p><div id="wallet-choices">${opts.map((o, i) => `<button class="wallet-option" data-provider="${i}">${esc(o.info.name)} <span>↗</span></button>`).join('') || '<p>No wallet extension found. Open this site in your wallet’s browser, or install an EVM wallet.</p>'}</div><p id="wallet-connect-status" role="status"></p>`);
   $$('[data-provider]').forEach((b) => {
     b.onclick = async () => {
       const provider = opts[Number(b.dataset.provider)]?.provider;
       $$('[data-provider]').forEach((x) => { x.disabled = true; });
       $('#wallet-connect-status').textContent = 'Check your wallet to finish connecting…';
-      try { const s = await walletSession.connect(provider); if (s.address) { walletPickerOpen = false; if (dialog.open) dialog.close(); toast('Wallet connected. Checking your circuits…'); } }
+      try { const s = await walletSession.connect(provider); if (s.address) { store.set('khasi-wallet', walletKey(opts[Number(b.dataset.provider)])); walletPickerOpen = false; if (dialog.open) dialog.close(); toast('Wallet connected. Checking your circuits…'); } }
       catch (e) { const m = errorText(e); toast(m); if ($('#wallet-connect-status')) $('#wallet-connect-status').textContent = m; }
       finally { $$('[data-provider]').forEach((x) => { x.disabled = false; }); }
     };
