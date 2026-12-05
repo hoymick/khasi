@@ -50,6 +50,7 @@ Khasi is a free social app, laid out like Facebook, built around TapeOut. Anyone
   - Every payment is dry-run before the wallet opens.
   - The payment card appears only after the server confirms the transfer on agreeing X Layer nodes, from the sender's linked wallet to the recipient's.
   - Each transaction can be shown once. Nobody can fake "I sent it".
+- **Test money:** a switch in the Pay dialog sends free test OKB on X Layer testnet (chain 1952) instead, so judges and new users can try payments for free. Test payments get the same checks against the testnet, carry a TEST label, link to the testnet explorer and can never pass as real ones.
 
 ### TapeOut, all through the app
 - **Your circuit is your badge.** Link a wallet by signing one free message. The server recovers the address and counts circuits across every processor itself, so a badge can't be claimed by editing a request.
@@ -94,10 +95,10 @@ No billing exists yet, and no revenue or user numbers are claimed.
 
 ## Proof and verification
 
-- **61 automated tests pass.** They cover:
+- **62 automated tests pass.** They cover:
   - accounts, sessions, rate limits and cross-site refusal;
   - posts, comments, likes, follows, DMs and notifications;
-  - chat photos (privacy), and chat payments (verification, refusal of forged, failed and foreign transactions, and one-time use);
+  - chat photos (privacy), chat payments (verification, refusal of forged, failed and foreign transactions, one-time use) and test-money payments on X Layer testnet;
   - the signed wallet link and holder badges;
   - onchain-post verification against forged receipts;
   - TapeKit's TAP-10 vectors;
