@@ -50,7 +50,19 @@ Built for the X Layer × TapeOut Developer Acceleration Program. The full write-
 | Bought 23 NAND transistors | [`0x9fe534…bf5de90`](https://www.oklink.com/xlayer/tx/0x9fe53489fd4aabe7e632353bf4e00dea63b8a0d2afdefc8fa8335e7f8bf5de90) |
 | Taped out 13.2.101 | [`0xaaa228…1510eba`](https://www.oklink.com/xlayer/tx/0xaaa228c49aa369245ff6b6dcd8079fa0961e0dfc17733400232f5b2c11510eba) |
 | Opened its container | [`0xfcf065…2edef2d`](https://www.oklink.com/xlayer/tx/0xfcf06568bd58eb438cd04aaf518bb6e03aac0af2ebb123c104d2bccd12edef2d) |
-| Uploaded Khasi, part 1 of 14 | [`0xa0e2a9…2a1ba20`](https://www.oklink.com/xlayer/tx/0xa0e2a98ad3cae186b64d227b6cd0b9f115e88bb3f2faa25b7ad3285f12a1ba20) |
+| Uploaded Khasi, part 1 of 14 | [`0xa0e2a9…a1ba20`](https://www.oklink.com/xlayer/tx/0xa0e2a98ad3cae186b64d227b6cd0b9f115e88bb3f2faa25b7ad3285f12a1ba20) |
+| Uploaded Khasi, part 2 of 14 | [`0xdca91a…2affc6`](https://www.oklink.com/xlayer/tx/0xdca91ad8539e76d2139471a15a3a67808df4ba1b6c4c2429db1343a6902affc6) |
+| Uploaded Khasi, part 3 of 14 | [`0xdbd370…23d282`](https://www.oklink.com/xlayer/tx/0xdbd3708976105e059d00e07ab6413b15dbc5ac175c78417fb24d491fe123d282) |
+| Uploaded Khasi, part 4 of 14 | [`0xddbbcc…bc199a`](https://www.oklink.com/xlayer/tx/0xddbbccd1f5e096b86c07919e4da0fed12a6e7a50e5aa2aa53d48880b58bc199a) |
+| Uploaded Khasi, part 5 of 14 | [`0x79c6a8…fb1d4d`](https://www.oklink.com/xlayer/tx/0x79c6a8fde2e680d0828c1f4814dbb8ec455bf89eb54370cc5a067ad4d8fb1d4d) |
+| Uploaded Khasi, part 6 of 14 | [`0xf01165…b6ad26`](https://www.oklink.com/xlayer/tx/0xf011658617f9298816acf4a6624800f06b5ba460638d5c4d4212fda26db6ad26) |
+| Uploaded Khasi, part 7 of 14 | [`0xf38681…c37422`](https://www.oklink.com/xlayer/tx/0xf38681d009d92fb418987b085ba995158b01c2d8ddc6365ece1c74db41c37422) |
+| Uploaded Khasi, part 8 of 14 | [`0x8f31b8…1a8b48`](https://www.oklink.com/xlayer/tx/0x8f31b8bf3b1e8fbdbc131f62ccc6a4b55bbeef3b30970b34b55520f1401a8b48) |
+| Uploaded Khasi, part 9 of 14 | [`0xf772d6…5cf932`](https://www.oklink.com/xlayer/tx/0xf772d636948cc9d4cfb26e9ad7d462f575c80a8fb05698c61651e1fa395cf932) |
+| Uploaded Khasi, part 10 of 14 | [`0x8502f3…e43d11`](https://www.oklink.com/xlayer/tx/0x8502f399573e9c1c8101e89f050c6df42d37ecf694ffb5a6d21fd41f4de43d11) |
+| Uploaded Khasi, part 11 of 14 | [`0x3d8409…ae8f06`](https://www.oklink.com/xlayer/tx/0x3d8409c8ba90b2f287fb049b67dd768c742bac728576c7754a5f1661c3ae8f06) |
+| Uploaded Khasi, part 12 of 14 | [`0x7d2966…032bd0`](https://www.oklink.com/xlayer/tx/0x7d2966ad44605f052b83fcd7efce31ec4953ceeb6172f3a7a53b056334032bd0) |
+| Uploaded Khasi, part 13 of 14 | [`0x26e221…f86e1c`](https://www.oklink.com/xlayer/tx/0x26e221c861756654984632e65768f180bef49c8e2de3aa3a214c6245c9f86e1c) |
 | Uploaded Khasi, part 14 of 14 | [`0x4d4945…2af9fd`](https://www.oklink.com/xlayer/tx/0x4d494586c08614c0a18f350bdc8b7a21215cc694c91dba24081d98779e2af9fd) |
 | Activated `13.2.101.tape` | [`0xdb956f…c2e88`](https://www.oklink.com/xlayer/tx/0xdb956f1f977a9c412dafa5e71484d194476dc4a788d74770cb6faf11de9c2e88) |
 | First onchain post, "Gm from Khasi's own circuit 13.2.101" | [`0x38103e…f89256`](https://www.oklink.com/xlayer/tx/0x38103ea22dfd47e701c173800bc7f5ae9e7adae040d689a91f827a4801f89256) |
