@@ -1,47 +1,117 @@
-# Khasi — a free social app for the TapeOut onchain web
+# Khasi: the social app for the TapeOut and X Layer community
 
-Access link: https://khasi.hoymick240.workers.dev/
-Repository: https://github.com/hoymick/khasi (private; grant judges access if required).
+| | |
+|---|---|
+| **Live app** | https://khasi.hoymick240.workers.dev |
+| **Onchain edition (DeWEB)** | **13.2.101.tape**, opened through the gateway at https://13-2-101.tapekit.org |
+| **Khasi's own circuit** | **13.2.101**: Khasi Membership, circuit #13 on Genesis CPU X (processor 101, `0x73153e5fd2acac604d49d6ca9fea27b750718f22`), X Layer mainnet |
+| **Circuit owner** | `0xa6add5e1448523563fa9505486a3c9698533b676` ([explorer](https://www.oklink.com/xlayer/address/0xa6add5e1448523563fa9505486a3c9698533b676)) |
+| **Circuit container** | `0x72b48a90a929339e62fd1333e3a16ae9c392933e` (opened and live) |
+| **First onchain post** | "Gm from Khasi's own circuit 13.2.101", block 77,718,702, tx [`0x38103ea2…1f89256`](https://www.oklink.com/xlayer/tx/0x38103ea22dfd47e701c173800bc7f5ae9e7adae040d689a91f827a4801f89256) |
+| **Repository** | https://github.com/hoymick/khasi (private; access for judges on request) |
 
-## Product and users
-Khasi is a free social app, laid out like Facebook. Anyone can sign up with a username and password, then post, reply, like, follow people, send direct messages, upload a profile photo and get notifications. No wallet or money is needed.
+## In one paragraph
 
-Six official communities about TapeOut and X Layer are built in: 🛠 TapeOut Builders, ⚡ X Layer Hub, 🌐 .tape Sites, 💎 Circuit Collectors, 🧩 DeWEB & TapeSend Devs and 👋 New to TapeOut. Anyone can join and post. Joined communities get their own feed tab.
+Khasi is a free social app, laid out like Facebook, built around TapeOut. Anyone can join with a username and password: no wallet, no gas, no seed phrase. Then TapeOut becomes the fabric of the app. Your circuit is your badge. Who counts as a member or VIP is decided onchain by Khasi's own taped-out circuit. Every TapeOut processor has a community. `.tape` names in posts turn into live cards. Posts can be published onchain through TapeSend. Friends can pay each other in OKB or stablecoins right in chat, verified on X Layer. And Khasi itself is hosted on TapeOut's DeWEB as `13.2.101.tape`.
 
-Most TapeOut features work for everyone, without owning anything:
-- **.tape names come alive in posts.** Mention a circuit such as `5.2.12.tape` or `#5@2.12` and Khasi shows a live card with its owner, its processor and whether its onchain website and inbox are open.
-- **Explore TapeOut.** A directory of all 485 processors on X Layer with their names. Each processor has a Khasi **community** that anyone can join and post in, plus a grid of its circuits, their owners and their status.
-- **Onchain posts in the feed.** Public TapeSend messages from TapeOut's onchain Square appear in the main "For you" feed next to regular posts.
-- **TapeOut status.** A live safety page for TapeOut's contracts on X Layer.
+## Who it is for
 
-Holders get more:
-- **Verified badge.** They link a wallet by signing one free message. Khasi then shows a verified ⛓ circuit badge, a ⛓ Holder badge in their processors' communities, and VIP at 3+ circuits.
-- **Onchain posts.** Holders can also publish any post onchain from their circuit.
+- **TapeOut builders and collectors**, who today have no shared place to talk, show circuits and find each other. Most of the ecosystem's tools are dashboards, markets and explorers.
+- **Their friends and followers**, who are curious but have no wallet. Khasi lets them join first and meet TapeOut through people, not through a wallet prompt.
+- **New X Layer users.** Khasi is a gentle first app: social first, crypto when you want it.
 
-Target users are TapeOut builders and collectors, plus the people who follow them. Proposed acquisition: TapeOut community channels on X and Discord, with processor communities as the hook for each collection's holders. No user-growth figures are claimed.
+## Every feature
 
-## Sample content
-To show how the app feels, the live site includes 6 sample accounts (`demo_ada`, `demo_kofi`, `demo_lina`, `demo_max`, `demo_zara`, `demo_tunde`). Each shows a grey **Demo** tag next to its name, has a bio saying it is a sample account, and has an abstract generated avatar. Their 18 posts, 8 replies, likes and follows were written for the demo. They are not real users, and they are not counted as traction. They can be removed with one database command (`DELETE` where `role = 'demo'`).
+### Accounts and profiles
+- **Free sign-up** with a username, password and repeated password. No wallet or money needed.
+- **Secure by default:** passwords hashed with PBKDF2-SHA256 (100,000 rounds), sessions in `__Host-` HttpOnly, Secure cookies stored only as hashes, rate limits, and cross-site requests refused.
+- **Profiles** with a photo upload (type checked from the file's own bytes), display name, bio, follower and following counts, and separate **Posts** and **Comments** tabs.
+- **Follow** people, with a "Follows you" chip.
+- **Notifications** for likes, comments and new followers, with an unread count.
+- **Find people** search, which also understands `.tape` names.
+- **Verified marks:** a small ✓ for the Khasi dev, and a grey **Demo** tag on sample accounts, so nothing passes as a real user.
 
-## TapeOut ecosystem use
-- **Identity:** TAP-10 `.tape` names and circuit resolution (factory → processor → `ownerOf` → container), read with TapeKit (MIT, vendored unmodified; its TAP-10 vectors pass in Khasi's tests).
-- **Directory and communities:** every processor from the X Layer factory (`0x1f09DAeFA827f02CBb40967cc91b259763760761`), names via `name()`, circuits via `ownerOf`, and opened state via the container opener, all batched through Multicall3.
-- **Verified holders:** the server recovers the wallet from a signed message, then counts `balanceOf` on every processor itself, so badges can't be claimed by editing a request.
-- **Messaging (TapeSend, TAP-10):** public posts are sent from the holder's circuit container to an ownerless Square endpoint through the DeWEB hub (`0xe61A9C7213a6Aa616C246a2B569e555B417b25ee`). A post only shows as "⛓ onchain" after the server finds the matching hub `Sent` log in the confirmed receipt.
-- **Websites:** circuit profiles preview the circuit's onchain site, SHA-256 verified, and only when it is activated.
+### Posts and comments
+- **A Facebook-style feed** with tabs: For you, Following, VIP and Communities.
+- **Posts** with likes, comments and share links. Post options let the author delete their own posts.
+- **Comment threads:** comments sit under the post as compact bubbles, with their own likes and deletes, never mixed into the feed as posts.
+- **`.tape` names come alive.** Write `5.2.12` or `#5@2.12` and Khasi shows a live card read from X Layer: the circuit's owner, its processor, and whether its website and inbox are open.
+- **Onchain copy.** Holders can tick "Also publish onchain" and the post is also sent through TapeSend from their circuit. It shows "⛓ Also onchain on X Layer" only after the server finds the matching hub `Sent` log in a confirmed receipt.
+
+### Communities
+- **Six official communities:** 🛠 TapeOut Builders, ⚡ X Layer Hub, 🌐 .tape Sites, 💎 Circuit Collectors, 🧩 DeWEB & TapeSend Devs and 👋 New to TapeOut. Anyone can join and post; joined ones get their own feed tab.
+- **A community for every TapeOut processor** (485 on X Layer). Anyone can post. Verified holders of a circuit in that processor get a **⛓ Holder** badge there.
+
+### Messaging
+- **Private direct messages** with unread counts and a clean conversation list.
+- **📷 Photos in chat,** shrunk in the browser, stored privately, and served only to the two people in the chat.
+- **💸 Pay in chat:** send OKB, USD₮0, USDT or USDC on X Layer, wallet to wallet. Khasi never holds funds.
+  - It pays only to a wallet the recipient has proved is theirs by signing.
+  - Every payment is dry-run before the wallet opens.
+  - The payment card appears only after the server confirms the transfer on agreeing X Layer nodes, from the sender's linked wallet to the recipient's.
+  - Each transaction can be shown once. Nobody can fake "I sent it".
+
+### TapeOut, all through the app
+- **Your circuit is your badge.** Link a wallet by signing one free message. The server recovers the address and counts circuits across every processor itself, so a badge can't be claimed by editing a request.
+- **Khasi's own circuit decides membership.** Member (1+ circuits) and VIP (3+ circuits) come from the **Khasi Membership circuit 13.2.101**, 23 NAND gates taped out on X Layer. Before trusting it, Khasi checks that the stored netlist is byte for byte the published one, then calls the processor's own `eval()`.
+- **VIP feed and VIP Lounge** for holders of 3+ circuits.
+- **Onchain Square and VIP Lounge:** public TapeSend boards read straight from the hub, sent from your circuit's container.
+- **Explore TapeOut:** a directory of every processor on X Layer, with names, circuits, owners and whether each container is open.
+- **`.tape` sites inside Khasi:** circuit profiles preview the circuit's onchain website, SHA-256 checked, shown only when activated.
+- **TapeOut status page:** a live safety check of TapeOut's contracts on X Layer, including which circuit decides Khasi's rules.
+
+### Khasi lives onchain too
+- **Onchain edition on DeWEB:** a server-free edition of Khasi (Explore, Onchain Square, VIP Lounge, status) is stored in the container of circuit 13.2.101: 14 chunks, about 326 KB, SHA-256 verified after upload. Every read it makes goes straight to X Layer nodes.
+- **The launch page** (`/launch`) takes any owner through the whole tape-out in their own wallet: buy transistors, tape out, open the container, upload and activate. It dry-runs every step first and can resume from the chain if interrupted. It was rehearsed end to end on a fork of X Layer mainnet before real money was spent.
+
+## Why Khasi stands out
+
+1. **It is the only social app in the program.** Most entries are finance, mining or tooling: escrow, lending, bounties, miner rentals, dashboards. Khasi is the place where the TapeOut community gathers.
+2. **Anyone can use it.** Free accounts with no wallet mean real people, not just existing holders, can join. TapeOut is introduced through friends, badges and communities rather than a wallet prompt.
+3. **TapeOut is the backbone, not a sticker.** Identity, badges, VIP, communities, onchain posts, `.tape` cards, site previews and the status page all come from TapeOut, and the membership rule is a TapeOut circuit.
+4. **The circuit runs the app.** Khasi doesn't just own a circuit as a trophy. Its `eval()` decides, on every check, who is a member and who is VIP, after a byte-for-byte check that the circuit is the published one. Anyone can verify the rule.
+5. **Hosted on TapeOut.** Khasi's onchain edition is a real `.tape` site at `13.2.101.tape`.
+6. **Real money flows, safely.** In-chat payments in OKB and stablecoins grow X Layer usage, and the verification model makes fake payment screenshots impossible inside Khasi.
+7. **Safety-first engineering.** Khasi reads TapeOut through TapeKit with multi-node agreement, refuses to sign key requests it shouldn't, and surfaces protocol risks to users (below).
+8. **Cheap to run, cheap to join.** The whole tape-out cost about 0.083 OKB. Users pay nothing to join; holders pay only tiny gas for onchain actions.
 
 ## Safety findings, shown live on the status page
-- **Unlisted hub code:** on 2026-11-18 the X Layer hub was upgraded to code that is not in TAP-10 or TapeKit. Khasi detects it, explains it, and asks before posting through it. Evidence: `deployments/xlayer-mainnet-checks.json`.
-- **No key signatures:** Khasi never asks for the TapeSend key signature (TAP-10 §14.2).
-- **Parked TapeSend domain:** `www.tapesend.com` is currently a parked domain, so Khasi doesn't link to it.
 
-## Commercial model (proposed, not implemented)
-Free for everyone. Proposed paid features: official, moderated processor communities for TapeOut projects, analytics for collection owners, and promoted posts. No billing exists, and no revenue is claimed.
+- **Unlisted hub upgrade.** On 2026-11-18 the X Layer TapeSend hub (`0xe61A9C72…`) was upgraded to code that is not in TAP-10 or TapeKit. Khasi detects it, explains it, and asks the user before posting through it. Evidence: `deployments/xlayer-mainnet-checks.json`.
+- **Unlisted factory implementation.** The X Layer processor factory (`0x1f09DAeF…`) now runs implementation `0x336e9f0f4c3fee7c8c803377e4dea00293f4ae2a`, not the `0x74956236Ab64eD143933040B4137E8A352e4d17b` listed in TAP-10's deployment table.
+- **No key signatures.** TAP-10 reserves the TapeSend key-derivation signature for `www.tapesend.com`. Khasi never asks for it.
+- **Parked TapeSend domain.** `www.tapesend.com` is currently a parked domain, so Khasi doesn't link to it.
 
-## Development and verification
-- **Tests:** 47 automated tests pass. They cover TapeKit's TAP-10 vectors; accounts, hashing, sessions, rate limits and cross-origin rejection; posts, likes, replies, follows, DMs and notifications; photo type checks; the dev badge; communities and the holder badge; the signed wallet link; and onchain-post verification against forged receipts. 4 live read-only mainnet tests also pass.
-- **Mainnet reads:** the directory (485 processors), circuit scans, .tape cards and the status page were checked against X Layer mainnet.
-- **Hub simulation:** a post built by Khasi was simulated against the live hub without signing. It succeeds from the real holder of `#1@2.0` and reverts with `NotHolder` from anyone else.
-- **Live site:** every account flow was tested in a browser on the live site, and the test accounts were deleted afterwards.
-- **Not yet demonstrated:** a real onchain post and a real holder badge on the live site, because the team does not own a circuit yet.
-- **Audit:** none. There has been no independent security audit.
+## Business model (proposed, not built yet)
+
+- **Free for everyone,** always.
+- **Sponsored and official communities** for TapeOut projects and processors, with moderation tools and pinned posts.
+- **Analytics for collection owners:** holder growth, engagement and community activity.
+- **Promoted posts** in the feed and communities.
+- **Optional small fee on in-chat payments** later, disclosed up front.
+
+No billing exists yet, and no revenue or user numbers are claimed.
+
+## Proof and verification
+
+- **61 automated tests pass.** They cover:
+  - accounts, sessions, rate limits and cross-site refusal;
+  - posts, comments, likes, follows, DMs and notifications;
+  - chat photos (privacy), and chat payments (verification, refusal of forged, failed and foreign transactions, and one-time use);
+  - the signed wallet link and holder badges;
+  - onchain-post verification against forged receipts;
+  - TapeKit's TAP-10 vectors;
+  - the membership circuit against all 256 inputs, matching TAP-02's reference evaluator, and the onchain decision path, including refusing a circuit whose stored netlist differs.
+- **4 live mainnet read tests** also pass.
+- **Mainnet checks of 13.2.101** (read directly from X Layer):
+  - its owner is `0xa6ad…b676`;
+  - its stored netlist equals Khasi's;
+  - its `eval()` gives the right answer for all 256 inputs;
+  - its container is open and live;
+  - the stored site matches its SHA-256.
+- **A full launch rehearsal** on a fork of X Layer mainnet, from a wallet holding exactly 0.09 OKB, before any real spend.
+- **Audit:** none yet. There has been no independent security audit.
+
+## Sample content
+
+So that the app doesn't look empty on day one, the live site includes 6 sample accounts. Each shows a grey **Demo** tag and an abstract avatar, and their bios say they are samples. Their posts, comments, likes and follows were written for the demo. They are not real users and are not counted as traction. One database command removes them.
