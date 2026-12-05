@@ -419,3 +419,10 @@ footer{display:none}
 .test-switch input{margin-top:3px;width:auto;accent-color:var(--lime)}
 .test-tag{font-size:11px;letter-spacing:1.5px;padding:2px 8px;border-radius:999px;background:#ffd23f;color:#111}
 .bubble.pay.test{border-style:dashed}
+
+/* Clickable follower counts and the Followers / Following list. */
+.stat-link{background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer;border-radius:6px}
+.stat-link:hover{color:var(--lime)}.stat-link:hover b{text-decoration:underline}
+.follow-list{max-height:60vh;overflow:auto;margin-top:14px}
+.follow-row{display:flex;align-items:center;gap:10px}.follow-row .row-item{flex:1;min-width:0}
+.follow-mini{padding:8px 14px;font-size:14px;flex:none}

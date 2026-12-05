@@ -773,13 +773,14 @@ async function userPage(username, version) {
   app.innerHTML = '<section class="page"><p class="page-intro">Loading profile…</p></section>';
   const { user: u } = await api('GET', `/api/users/${encodeURIComponent(username)}`);
   if (version !== routeID) return;
-  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b>${u.comments || 0}</b> comments</span><span><b id="followers">${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><div class="feed-tabs profile-tabs"><button class="filter active" data-ptab="posts">Posts</button><button class="filter" data-ptab="comments">Comments</button></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
+  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b>${u.comments || 0}</b> comments</span><button class="stat-link" data-list="followers"><b id="followers">${u.followers}</b> followers</button><button class="stat-link" data-list="following"><b>${u.following}</b> following</button><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><div class="feed-tabs profile-tabs"><button class="filter active" data-ptab="posts">Posts</button><button class="filter" data-ptab="comments">Comments</button></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
   bind();
   $$('[data-dm]').forEach((b) => { b.onclick = () => navigate('messages=' + b.dataset.dm); });
   if ($('#follow')) $('#follow').onclick = async () => {
     const b = $('#follow'), on = b.textContent !== 'Following';
     try { await api('POST', `/api/users/${encodeURIComponent(u.username)}/follow`, { follow: on }); b.textContent = on ? 'Following' : 'Follow'; b.classList.toggle('secondary', on); $('#followers').textContent = Number($('#followers').textContent) + (on ? 1 : -1); } catch (e) { toast(e.message); }
   };
+  $$('[data-list]').forEach((b) => { b.onclick = () => followList(u, b.dataset.list); });
   const base = `/api/users/${encodeURIComponent(u.username)}/posts`;
   $$('[data-ptab]').forEach((b) => {
     b.onclick = () => {
@@ -790,6 +791,28 @@ async function userPage(username, version) {
     };
   });
   await loadSocialFeed(base, version);
+}
+
+// Followers / Following list for a profile, in the dialog. Tap a person to open their profile.
+async function followList(u, kind) {
+  const title = kind === 'followers' ? `People who follow ${u.isMe ? 'you' : '@' + esc(u.username)}` : `${u.isMe ? 'You follow' : '@' + esc(u.username) + ' follows'}`;
+  modal(`<h2>${kind === 'followers' ? 'Followers' : 'Following'}</h2><p>${title}</p><div id="follow-list" class="row-list follow-list"><p class="page-intro">Loading…</p></div>`);
+  try {
+    const r = await api('GET', `/api/users/${encodeURIComponent(u.username)}/${kind}`);
+    const box = $('#follow-list');
+    if (!box) return;
+    if (!r.users.length) { box.innerHTML = `<p class="page-intro">${kind === 'followers' ? (u.isMe ? 'No followers yet. Post something and share your profile!' : 'No followers yet.') : (u.isMe ? 'You don’t follow anyone yet.' : 'Not following anyone yet.')}</p>`; return; }
+    box.innerHTML = r.users.map((x) => `<div class="follow-row">${rowHTML(x, x.bio ? esc(x.bio.slice(0, 90)) : (x.tapeout?.circuit ? '⛓ ' + esc(x.tapeout.circuit.label) : 'View profile'), { data: `data-person="${esc(x.username)}"` })}${me && !x.isMe ? `<button class="btn ${x.isFollowing ? 'secondary' : ''} follow-mini" data-fl="${esc(x.username)}">${x.isFollowing ? 'Following' : 'Follow'}</button>` : ''}</div>`).join('');
+    box.querySelectorAll('[data-person]').forEach((b) => { b.onclick = () => { dialog.close(); navigate('u=' + b.dataset.person); }; });
+    box.querySelectorAll('[data-fl]').forEach((b) => {
+      b.onclick = async () => {
+        const on = b.textContent !== 'Following';
+        b.disabled = true;
+        try { await api('POST', `/api/users/${encodeURIComponent(b.dataset.fl)}/follow`, { follow: on }); b.textContent = on ? 'Following' : 'Follow'; b.classList.toggle('secondary', on); } catch (e) { toast(e.message); }
+        b.disabled = false;
+      };
+    });
+  } catch (e) { const box = $('#follow-list'); if (box) box.innerHTML = `<p class="page-intro">${esc(e.message)}</p>`; }
 }
 
 async function messagesPage(version) {

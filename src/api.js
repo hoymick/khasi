@@ -326,6 +326,17 @@ export async function handleApi(request, env) {
         ]);
         return json({ user: publicUser(u, { followers: followers.n, following: following.n, posts: posts.n - (posts.c || 0), comments: posts.c || 0, isFollowing: !!isFollowing, followsYou: !!followsYou, isMe: !!me && me.id === u.id }) });
       }
+      if ((seg[2] === 'followers' || seg[2] === 'following') && seg.length === 3 && method === 'GET') {
+        // Who follows this user, or whom this user follows, newest first, with "you follow them" for the viewer.
+        const followers = seg[2] === 'followers';
+        const before = Number(url.searchParams.get('before')) || 0;
+        const r = await db.prepare(`SELECT x.*, f.created_at AS followed_at,
+            EXISTS(SELECT 1 FROM follows m WHERE m.follower_id = ?2 AND m.followee_id = x.id) AS you_follow
+          FROM follows f JOIN users x ON x.id = ${followers ? 'f.follower_id' : 'f.followee_id'}
+          WHERE ${followers ? 'f.followee_id' : 'f.follower_id'} = ?1 AND (?3 = 0 OR f.created_at < ?3)
+          ORDER BY f.created_at DESC, x.id DESC LIMIT 50`).bind(u.id, me ? me.id : 0, before).all();
+        return json({ users: r.results.map((x) => publicUser(x, { isFollowing: !!x.you_follow, isMe: !!me && me.id === x.id, followedAt: x.followed_at })) });
+      }
       if (seg[2] === 'posts' && method === 'GET') {
         const comments = url.searchParams.get('kind') === 'comments';
         const r = await db.prepare(`${POST_SELECT} WHERE p.user_id = ?2 AND p.deleted = 0 AND p.parent_id IS ${comments ? 'NOT ' : ''}NULL AND p.id < ?3 ORDER BY p.id DESC LIMIT ${PAGE}`).bind(me ? me.id : 0, u.id, beforeId(url)).all();

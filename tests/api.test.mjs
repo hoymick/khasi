@@ -125,6 +125,29 @@ test('follows and the following feed', async () => {
   assert.equal((await a.get('/api/users/nobody')).status, 404);
 });
 
+test('followers and following lists', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), c = client(env);
+  for (const [x, n] of [[a, 'ann'], [b, 'ben'], [c, 'cat']]) await x.post('/api/register', { username: n, password: 'longenough' });
+  await a.post('/api/users/ben/follow', { follow: true });
+  await c.post('/api/users/ben/follow', { follow: true });
+  await b.post('/api/users/cat/follow', { follow: true });
+  const fol = await a.get('/api/users/ben/followers');
+  assert.equal(fol.status, 200);
+  assert.deepEqual(fol.data.users.map((u) => u.username).sort(), ['ann', 'cat']);
+  const annRow = fol.data.users.find((u) => u.username === 'ann');
+  assert.equal(annRow.isMe, true);
+  assert.equal(fol.data.users.find((u) => u.username === 'cat').isFollowing, false);
+  const ing = await a.get('/api/users/ben/following');
+  assert.deepEqual(ing.data.users.map((u) => u.username), ['cat']);
+  assert.equal((await a.get('/api/users/ann/followers')).data.users.length, 0);
+  assert.deepEqual((await a.get('/api/users/ann/following')).data.users.map((u) => u.username), ['ben']);
+  assert.equal(ing.data.users[0].pass_hash, undefined);
+  const anon = client(env);
+  assert.equal((await anon.get('/api/users/ben/followers')).data.users.length, 2);
+  assert.equal((await a.get('/api/users/nobody/followers')).status, 404);
+});
+
 test('direct messages: send, thread, unread counts, privacy', async () => {
   const env = envWith();
   const a = client(env), b = client(env), c = client(env);
