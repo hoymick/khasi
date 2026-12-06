@@ -1353,8 +1353,10 @@ async function potPage(version) {
     try {
       if (!address) { el.textContent = 'Connect your wallet, then press Claim again.'; walletOptions(); return; }
       el.textContent = 'Finding your circuits on X Layer…';
-      const m = await khasi.membership(address, { fresh: true });
-      const list = (await khasi.findCircuits(address, m)).slice(0, 64);
+      const m = await khasi.membership(address); // the page already counted these; the pot re-checks ownership onchain
+      const ck = 'khasi-circuits:' + address.toLowerCase();
+      const list = (await khasi.findCircuits(address, m, { known: store.get(ck, null) })).slice(0, 64);
+      store.set(ck, list.map((c) => ({ cpu: c.cpu, tokenId: c.tokenId })));
       if (!list.length) throw Error('No TapeOut circuits found in this wallet.');
       const arr = (v) => word32(v.length) + v.map((x) => word32(x)).join('');
       const data = '0x1397e91c' + word32(0x40) + word32(0x40 + 32 * (list.length + 1)) + arr(list.map((c) => c.cpu)) + arr(list.map((c) => c.tokenId));

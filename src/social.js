@@ -111,7 +111,7 @@ export function decodeAggregate3(hex) {
   return out;
 }
 
-const SEL = { netlist: '0x3fc4be56', evalCircuit: '0x934d06ea', cpuCount: '0xa94da8a7', cpuAt: '0x4bc7cbbd', balanceOf: '0x70a08231', ownerOf: '0x6352211e', name: '0x06fdde03', isOpened: '0x8b508494' };
+const SEL = { nextId: '0x61b8ce8c', netlist: '0x3fc4be56', evalCircuit: '0x934d06ea', cpuCount: '0xa94da8a7', cpuAt: '0x4bc7cbbd', balanceOf: '0x70a08231', ownerOf: '0x6352211e', name: '0x06fdde03', isOpened: '0x8b508494' };
 
 /**
  * One Khasi client per page. Reads go through TapeKit's multi-node RPC: membership counts use
@@ -275,18 +275,33 @@ export function createKhasi({ fetchImpl, rpcUrls = XLAYER_NODES, acceptHubs = []
    * Processors do not enumerate owners, so this scans ownerOf(1..maxId). Circuits above maxId
    * can still be used by typing their name.
    */
-  async function findCircuits(wallet, member, { maxId = 300 } = {}) {
+  // Which circuits a wallet owns, for building a pot claim. TapeOut has no "list my circuits" call, so this
+  // asks each processor how many circuits exist (nextId) and checks only those, all processors in parallel.
+  // A list found earlier (passed as `known`) is re-checked in one request first and reused if it still holds.
+  async function findCircuits(wallet, member, { maxId = 300, known = null } = {}) {
     const key = lower(wallet);
-    const found = [];
-    for (const p of member.byProcessor.slice(0, 12)) {
-      const calls = [];
-      for (let id = 1; id <= maxId; id++) calls.push({ target: p.address, data: SEL.ownerOf + word(id) });
-      const res = await multicall(calls, member.block);
-      res.forEach((r, i) => {
-        if (r.success && r.data.length >= 66 && lower('0x' + r.data.slice(26, 66)) === key) found.push({ cpu: p.cpu, tokenId: i + 1, label: labelOf(i + 1, p.cpu), name: shortNameOf(i + 1, p.cpu) });
-      });
+    const procs = member.byProcessor.filter((p) => p.balance > 0).slice(0, 12);
+    const want = procs.reduce((a, p) => a + Number(p.balance), 0);
+    const owned = (r) => r.success && r.data.length >= 66 && lower('0x' + r.data.slice(26, 66)) === key;
+    const item = (cpu, id) => ({ cpu, tokenId: id, label: labelOf(id, cpu), name: shortNameOf(id, cpu) });
+    if (Array.isArray(known) && known.length && known.length >= want) {
+      const addr = new Map(member.byProcessor.map((p) => [Number(p.cpu), p.address]));
+      const list = known.filter((c) => addr.has(Number(c.cpu)));
+      if (list.length) {
+        const res = await multicall(list.map((c) => ({ target: addr.get(Number(c.cpu)), data: SEL.ownerOf + word(c.tokenId) })), member.block).catch(() => null);
+        if (res && res.every(owned)) return list.map((c) => item(Number(c.cpu), Number(c.tokenId)));
+      }
     }
-    return found;
+    const next = await multicall(procs.map((p) => ({ target: p.address, data: SEL.nextId })), member.block).catch(() => null);
+    const lists = await Promise.all(procs.map(async (p, i) => {
+      const n = next && next[i]?.success && next[i].data.length >= 66 ? Math.min(maxId, Number(BigInt(next[i].data.slice(0, 66))) - 1) : maxId;
+      const calls = [];
+      for (let id = 1; id <= n; id++) calls.push({ target: p.address, data: SEL.ownerOf + word(id) });
+      if (!calls.length) return [];
+      const res = await multicall(calls, member.block);
+      return res.flatMap((r, j) => (owned(r) ? [item(p.cpu, j + 1)] : []));
+    }));
+    return lists.flat();
   }
 
   /** Resolve a .tape name, container address or processor#ID to a full TAP-10 endpoint view (strict reads). */
