@@ -129,3 +129,8 @@ The 6 sample accounts used during development (grey **Demo** tag) were deleted f
 ## Community Pot (added 6 Dec)
 
 An ownerless OKB pot on X Layer that only chip 13.2.101 can pay out of: [`0x89648128c46f4984140f0dd75d330c030c6b11e2`](https://www.oklink.com/xlayer/address/0x89648128c46f4984140f0dd75d330c030c6b11e2). Deploy [`0x2fdbb285…`](https://www.oklink.com/xlayer/tx/0x2fdbb28500a56c44357ea52910f9cee6021a31fb345da613adcc98a47a5be183), seed [`0x5914f133…`](https://www.oklink.com/xlayer/tx/0x5914f133b8d8615e90c3559d98dda8d5dc7957afbb9480b6ff2da2f6a48c837c). First claim [`0x7abb7cbe…`](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b): chip said MEMBER, pot paid 0.00006 OKB. Second claim, by a second wallet: [`0xf13eda9a…`](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6). Source: `pot/KhasiPot.sol`. Public Trust Chip guide: `docs/TRUST-CHIP.md`.
+
+
+## Gift Chip and free first circuits (added 6 Dec)
+
+Circuit **21.2.101** is built from Khasi's two chips with TapeOut's REF element: it includes the membership chip 13.2.101 and the Trust Chip 14.2.101 and adds 13 NAND gates. Its GIFT output decides who receives a free first circuit from Khasi's gift wallet ([`0xd9ef…24a5`](https://www.oklink.com/xlayer/address/0xd9ef4a13f4af88a81bc0b30f178a505778e624a5)): the Trust Chip would let you reach inboxes, you own no circuit yet, and your account is at least a day old. Taped out in [`0x758500b4…`](https://www.oklink.com/xlayer/tx/0x758500b462ba1351011882a51bc24a4178fb0070211ecc0584399929895c9574); 10 gift circuits (22–31.2.101) are in stock. In the app: **Explore TapeOut → Get a circuit**.

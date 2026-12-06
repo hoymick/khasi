@@ -2,7 +2,7 @@
 
 **A social app where TapeOut chips, not a server, decide who gets in, whose message reaches your inbox, and who gets paid.**
 
-Two taped-out circuits on X Layer run Khasi's rules. One of them controls an ownerless pot of OKB that has already paid two wallets. Anyone can join with a username and password, and newcomers can get a TapeOut circuit of their own from inside the app.
+Three taped-out circuits on X Layer run Khasi's rules. One controls an ownerless pot of OKB that has already paid two wallets. The third is **a chip made of chips**: it includes the other two and decides who gets a free TapeOut circuit from Khasi. Anyone can join with a username and password.
 
 **30 seconds for judges:** [watch the demo](https://www.youtube.com/watch?v=Yw5-0Fuwg0g) · open [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi) and tap **How the Trust Chip sees @sisi** (a chip decides, on X Layer, live) · open the [Community Pot](https://khasi.hoymick240.workers.dev/#pot) and its [first](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b) and [second](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6) payouts.
 
@@ -29,14 +29,15 @@ Built for **X Layer TapeOut Accelerate** (Build X Series).
 7. **See the live numbers:** [Founding 50](https://khasi.hoymick240.workers.dev/#founders) shows people, posts, messages, invites and pot claims, read live from Khasi's database and X Layer's event log ([`/api/stats`](https://khasi.hoymick240.workers.dev/api/stats)).
 8. **Check the chain:** the Trust Chip **14.2.101**, the membership chip **13.2.101** and its onchain edition [13-2-101.tapekit.org](https://13-2-101.tapekit.org); every transaction is listed under [Onchain proof](#onchain-proof-x-layer-mainnet).
 
-**Two circuits run Khasi's rules, not Khasi's server:**
+**Three circuits run Khasi's rules, not Khasi's server:**
 
 | Chip | Gates | Inputs → outputs | What it decides |
 |---|---|---|---|
 | **Membership, 13.2.101** | 23 NAND | circuits held → MEMBER, VIP | badges, VIP feed and lounge, and **who gets paid from the Community Pot** (onchain, by the pot contract) |
+| **Gift Chip, 21.2.101** | 13 NAND + **REF 13.2.101 + REF 14.2.101** | the Trust Chip's 14 inputs → GIFT, MEMBER, VIP, TRUSTED | who gets a **free first TapeOut circuit** from Khasi's gift wallet (GIFT = the Trust Chip would let you reach inboxes, you own no circuit yet, account at least a day old). A circuit built from Khasi's two other chips with TapeOut's REF element |
 | **Trust Chip, 14.2.101** | 172 NAND | circuits held, account age, activity, followers, reports, wallet, "follows you" → INBOX, CAN_REQUEST, CAN_POST, TRUSTED | whether a message reaches the inbox or Requests; who may ask for money; who is muted by reports; the Trusted badge |
 
-Both chips are taped out on Genesis CPU X (processor `0x73153e5fd2acac604d49d6ca9fea27b750718f22`, circuit IDs 13 and 14) and owned by Khasi's wallet. Both netlists are checked on every possible input (256 and 16,384) by the test suite. For every decision, Khasi reads its stored netlist from X Layer, checks it is byte-for-byte Khasi's, then asks its `eval()`; if X Layer can't answer, it runs the same netlist itself and says so.
+All three are taped out on Genesis CPU X (processor `0x73153e5fd2acac604d49d6ca9fea27b750718f22`, circuit IDs 13, 14 and 21). 13 and 14 are owned by Khasi's wallet; 21 and the gift stock by Khasi's gift wallet [`0xd9ef…24a5`](https://www.oklink.com/xlayer/address/0xd9ef4a13f4af88a81bc0b30f178a505778e624a5). Both netlists are checked on every possible input (256 and 16,384) by the test suite. For every decision, Khasi reads its stored netlist from X Layer, checks it is byte-for-byte Khasi's, then asks its `eval()`; if X Layer can't answer, it runs the same netlist itself and says so.
 
  The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 
@@ -59,6 +60,8 @@ So a TapeOut circuit decides who gets paid. Khasi's server and the Khasi team ca
 | Payout | a member gets 0.00006 OKB, a VIP 0.00015 OKB (2% / 5% of the pot) |
 | **First claim, decided by chip 13.2.101** | [`0x7abb7cbe…`](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b), block 77,768,536: 2 circuits counted, chip said MEMBER, pot paid 0.00006 OKB. The `Claimed` event records the circuits, the chip's answer and the amount. |
 | **Second claim, a second wallet** | [`0xf13eda9a…`](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6), block 77,773,617: Khasi's official account [@Khasiontape](https://khasi.hoymick240.workers.dev/#u=Khasiontape) (wallet [`0xa168…c4c8`](https://www.oklink.com/xlayer/address/0xa1685e3c2a08adbce6015e2eaa1d27d6f6c5c4c8)) made its circuits with the in-app **Get a circuit** page (1 NAND, about 0.002 OKB each; it now holds 15–19.2.101), then claimed: chip said MEMBER, pot paid 0.0000588 OKB. |
+| **Gift Chip 21.2.101 taped out** (REFs 13.2.101 and 14.2.101) | [`0x758500b4…`](https://www.oklink.com/xlayer/tx/0x758500b462ba1351011882a51bc24a4178fb0070211ecc0584399929895c9574); netlist read back byte for byte and `eval` checked against the written rule on 169 inputs |
+| **Gift stock: 10 one-gate circuits, 22–31.2.101** | NAND bought in one transaction [`0xbbf7aee1…`](https://www.oklink.com/xlayer/tx/0xbbf7aee183d2bc54c513fee12291dbd90a6740225e3be85d63c7acbbca7aad27); tapeouts [22](https://www.oklink.com/xlayer/tx/0xd8c8dd1bad559c68435e44916ca03698a7f7678c81ceac3057f9569a055d51f9), [23](https://www.oklink.com/xlayer/tx/0xde7b28de24db1d64eb2bbf53f5901c5fca6b17c97ea88a9b3716ebba389e358d), [24](https://www.oklink.com/xlayer/tx/0x7705a06e3538d8f04bbf332851ea616cae8a814b451b682d1bc036f76636f273), [25](https://www.oklink.com/xlayer/tx/0xfa67ff56db1a00367693be19f0e868180d69b4b5602c339c82d857da9fd4fc52), [26](https://www.oklink.com/xlayer/tx/0x447f6625c178b9df557112601879bec19a991a685ea6ead197ac9030c47dd55f), [27](https://www.oklink.com/xlayer/tx/0x3f73535019bcde271ce6e536fbab04103ca5a7b0a84b29f1d9e11b1dcb2231a9), [28](https://www.oklink.com/xlayer/tx/0xae8cea21cea4d5c31fa68001a2a254b1d04ee6e7dd03e8834b53ca1ce80c47d8), [29](https://www.oklink.com/xlayer/tx/0x536588413f4d8502ca5d6d40af28fa44aac23947d96e5ae32335854a7784fd83), [30](https://www.oklink.com/xlayer/tx/0x66266f470060856b0a1a7589ddacdccf53f1c795c0d2b08d34f6717cd7b8734d), [31](https://www.oklink.com/xlayer/tx/0x721a95f8a54e8c247e167059a2ce4dfc95d307aec7fab68cfa95866439822ba0) |
 
 ## Use the Trust Chip in your own app
 

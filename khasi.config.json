@@ -14,5 +14,11 @@
     "id": 14,
     "name": "14.2.101"
   },
-  "pot": "0x89648128c46f4984140f0dd75d330c030c6b11e2"
+  "pot": "0x89648128c46f4984140f0dd75d330c030c6b11e2",
+  "giftCircuit": {
+    "processor": "0x73153e5fd2acac604d49d6ca9fea27b750718f22",
+    "id": 21,
+    "name": "21.2.101"
+  },
+  "giftWallet": "0xd9ef4a13f4af88a81bc0b30f178a505778e624a5"
 }
