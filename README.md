@@ -6,6 +6,8 @@ Three taped-out circuits on X Layer run Khasi's rules. One controls an ownerless
 
 **New since the demo video:** [watch what's new in 2 minutes](https://youtu.be/g0TIXkJgJko): the Trust Chip, the Community Pot paying six wallets, and the Gift Chip giving free circuits.
 
+**Business:** [who pays and the 90-day plan](#business-and-whats-next).
+
 **30 seconds for judges:** [watch what's new](https://youtu.be/g0TIXkJgJko) (or the [original demo](https://www.youtube.com/watch?v=Yw5-0Fuwg0g)) · open [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi) and tap **How the Trust Chip sees @sisi** (a chip decides, on X Layer, live) · open the [Community Pot](https://khasi.hoymick240.workers.dev/#pot) and its six payouts ([1](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b), [2](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6), [3](https://www.oklink.com/xlayer/tx/0x7bfd848af80186e7ff4613d107e5191df20f7b1cefb6f16ad583d0821cdfba3c), [4](https://www.oklink.com/xlayer/tx/0x55d31ad6f902e111dbbb061f1fbd2b196ef9b6aa99063100f8a513a443158358), [5](https://www.oklink.com/xlayer/tx/0xd498aa7ea827c2173e026aa42a8597e832a0497dd9578155eebcad6ea748b471), [6](https://www.oklink.com/xlayer/tx/0x8364e12f9d82b535e7c0b6da032d9c7f18802d9d43afb884c77f80b773caf83e)).
 
 | | |
@@ -187,11 +189,44 @@ node circuit/build.mjs # regenerate the Khasi Membership netlist
 - `src/server.js`: serves the page, the API and `/launch`.
 - `khasi.config.json`: accepted hubs and the membership circuit.
 
-## What's next
+## Business and what's next
 
-1. **Bring in TapeOut builders,** so many more wallets are checked live by circuit 13.2.101.
-2. **Move more of Khasi onto TapeOut DeWEB,** until the whole app runs onchain.
-3. **Keep it free for everyone,** funded by sponsored communities, promoted posts, analytics for collection owners and, maybe, a small fee on chat payments that is shown up front.
+### The problem
+Online communities are run by admins and servers. Someone can quietly change who gets in, whose messages reach you and who gets rewarded, and members never see the rules. In crypto communities that is where spam, fake giveaways and insider rewards come from.
+
+### What Khasi offers
+**Community rules that nobody can quietly change.** On Khasi, membership, inbox access, payouts and gifts are decided by TapeOut chips on X Layer. Anyone can read the chip, run it on any input and check every decision. Khasi's own team can't override them.
+
+### Who pays, and for what
+
+| Customer | What they get | How Khasi earns |
+|---|---|---|
+| **Communities and DAOs** (TapeOut builders, X Layer projects, NFT groups) | Their own community on Khasi, with membership and VIP rules taped out as their own chip | Setup fee to design and tape out their chip; monthly plan for a branded community |
+| **Projects running rewards or giveaways** | A Community Pot that only a chip can pay out of: no admin, no fake winners, every payout on X Layer | 2% of each sponsored pot |
+| **Other apps** | The Trust Chip as a spam and fraud check: should this message, payment request or user be trusted? | Free today to drive adoption; paid plans for high-volume apps later |
+| **Members** | A free social app, with optional extras | A small, clearly shown fee on in-chat payments; paid VIP communities |
+
+Joining Khasi stays free, with no wallet needed. Money comes from communities and projects that want rules their members can trust.
+
+### Why it grows, and why it grows TapeOut
+- **Every free circuit creates a new TapeOut owner.** Khasi brings new people to TapeOut and X Layer, not just to itself.
+- **Every community chip is a new tapeout,** using TapeOut transistors and fees. Khasi's growth is TapeOut's growth.
+- **Chips are reusable.** The Gift Chip is built from Khasi's two other chips, and any app can call the Trust Chip today ([guide](docs/TRUST-CHIP.md)).
+
+### Traction so far, all checkable on X Layer
+- **4 chips taped out**, 3 of them making live decisions (13.2.101, 14.2.101, 32.2.101), one built from the other two.
+- **70 transactions** from Khasi's wallets and members; 51 are linked one by one in [Onchain proof](#onchain-proof-x-layer-mainnet).
+- **6 wallets paid by the Community Pot**, each decided by the membership chip.
+- **4 free circuits given** by the Gift Chip, each followed by a pot claim.
+- **The only social app** in X Layer TapeOut Accelerate.
+
+### The next 90 days
+
+| When | Goal |
+|---|---|
+| **30 days** | Custom chips for 3 partner communities; one sponsored pot for a partner giveaway; polish on phones |
+| **60 days** | Trust Chip used by 2 other X Layer apps; payment fees switched on; 500 members |
+| **90 days** | A self-serve "tape out your community's rules" builder; a sponsored-pots marketplace; more of Khasi served from TapeOut DeWEB; 2,000 members and 100+ new circuit owners onboarded through Khasi |
 
 ## Limits
 
