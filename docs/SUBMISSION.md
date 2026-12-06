@@ -146,3 +146,5 @@ First free circuit: @Favour received 22.2.101 ([transfer](https://www.oklink.com
 https://youtu.be/g0TIXkJgJko (2:13): the Trust Chip, the Community Pot and its payouts, the Gift Chip and the first free circuit.
 
 Third pot claim, by @Favour with the gifted circuit: [`0x7bfd848a…`](https://www.oklink.com/xlayer/tx/0x7bfd848af80186e7ff4613d107e5191df20f7b1cefb6f16ad583d0821cdfba3c).
+
+Second free circuit, 23.2.101 to @Zara28, and the fourth pot claim: [`0x55d31ad6…`](https://www.oklink.com/xlayer/tx/0x55d31ad6f902e111dbbb061f1fbd2b196ef9b6aa99063100f8a513a443158358).
