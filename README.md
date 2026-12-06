@@ -1,6 +1,10 @@
-# Khasi: the social app for the TapeOut and X Layer community
+# Khasi
 
-Free to join with a username and password. TapeOut runs through everything: your circuit is your badge, every processor has a community, `.tape` names come alive, posts can go onchain, friends pay each other in chat, and **who is a member or VIP is decided onchain by Khasi's own TapeOut circuit, 13.2.101**.
+**A social app where TapeOut chips, not a server, decide who gets in, whose message reaches your inbox, and who gets paid.**
+
+Two taped-out circuits on X Layer run Khasi's rules. One of them controls an ownerless pot of OKB that has already paid two wallets. Anyone can join with a username and password, and newcomers can get a TapeOut circuit of their own from inside the app.
+
+**30 seconds for judges:** [watch the demo](https://www.youtube.com/watch?v=Yw5-0Fuwg0g) · open [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi) and tap **How the Trust Chip sees @sisi** (a chip decides, on X Layer, live) · open the [Community Pot](https://khasi.hoymick240.workers.dev/#pot) and its [first](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b) and [second](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6) payouts.
 
 | | |
 |---|---|
