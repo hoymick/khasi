@@ -1077,10 +1077,16 @@ function payDialog(other, info, done, prefill = null) {
       if (token.address) {
         const have = BigInt(await xlayerCall('eth_call', [{ to: token.address, data: '0x70a08231' + word32(address) }, 'latest'], nodes));
         if (have < amount) throw Error(test ? `Your wallet has ${fmt(have, token.decimals)} test ${token.symbol}. Get free test USDC at faucet.circle.com (choose X Layer Testnet and paste ${short(address)}), then try again.` : `Your wallet has ${fmt(have, token.decimals)} ${token.symbol} on X Layer, less than ${f.elements.amount.value}.`);
-      } else if (gasBal < amount) throw Error(`Your wallet has ${fmt(gasBal, 18)} ${test ? 'test ' : ''}OKB, less than ${f.elements.amount.value}.${test ? ' Get free test OKB from the X Layer faucet.' : ''}`);
+      }
       if (gasBal === 0n) throw Error(test ? 'Your wallet needs a little test OKB for gas. Get it free from the X Layer faucet.' : 'Your wallet needs a little OKB on X Layer for gas.');
-      try { await xlayerCall('eth_call', [tx, 'latest'], test ? TESTNET_NODES : undefined); }
-      catch { throw Error(test ? `X Layer testnet says this would fail. Get free test OKB from the faucet, then try again.` : `X Layer says this would fail. Check that you have ${f.elements.amount.value} ${token.symbol} plus a little OKB for gas.`); }
+      // Work out gas and fee ourselves and give them to the wallet, so it never has to guess
+      // (OKX Wallet otherwise can show "Network fee estimation unsuccessful").
+      let gas;
+      try { gas = BigInt(await xlayerCall('eth_estimateGas', [tx], nodes)) * 13n / 10n; }
+      catch { throw Error(test ? 'X Layer testnet says this would fail. Check your test balance, then try again.' : `X Layer says this would fail. Check that you have ${f.elements.amount.value} ${token.symbol} plus a little OKB for gas.`); }
+      const gasPrice = BigInt(await xlayerCall('eth_gasPrice', [], nodes)) * 12n / 10n;
+      if (!token.address && gasBal < amount + gas * gasPrice) throw Error(`Your wallet has ${fmt(gasBal, 18)} ${test ? 'test ' : ''}OKB. Sending ${f.elements.amount.value} plus the gas fee needs a little more. Try a slightly smaller amount.`);
+      tx.gas = '0x' + gas.toString(16); tx.gasPrice = '0x' + gasPrice.toString(16);
       status('Confirm the payment in your wallet…');
       const hash = await injected.request({ method: 'eth_sendTransaction', params: [tx] });
       status('Sent. Waiting for X Layer to confirm…');
