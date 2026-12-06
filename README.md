@@ -67,7 +67,7 @@ All three are taped out on Genesis CPU X (processor `0x73153e5fd2acac604d49d6ca9
 
 Khasi is an early community, and we'd rather you read the numbers from us than discover them.
 
-- **People:** 14 accounts are counted (2 of them the team's: @sisi and @Khasiontape). 48 accounts created in bursts on 6 December are marked **Demo**: they are left out of every count, cannot receive gifts and cannot appear on the invite board. A Demo account becomes a normal account only by linking a wallet with its own signature.
+- **People:** Khasi has **14 accounts, all real** (2 of them the team's: @sisi and @Khasiontape). 48 accounts created in bursts on 6 December were marked **Demo**, and on 6 December at about 15:50 Lagos time they were **deleted** with their 503 posts, likes and follows. Every account and post you see on Khasi now belongs to a real person.
 - **Live numbers count only those 14:** posts, follows, messages and invites on [`/api/stats`](https://khasi.hoymick240.workers.dev/api/stats) include only what counted accounts did, so they agree with each other.
 - **Pot claims 1 and 2 were the team's own wallets,** made to prove the pot works on mainnet.
 - **Pot claims 3 to 6** (@Favour, @Zara28, @Mateo, @Amina) came from **new wallets whose only funds were Khasi's gift:** a free circuit plus 0.00002 OKB for gas. That is the point of the Gift Chip, letting someone with no OKB and no circuit take part. It also means these wallets have no other history yet, and we don't claim more than that.
