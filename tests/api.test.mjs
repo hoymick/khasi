@@ -191,6 +191,7 @@ test('wallet link: signed challenge, one wallet per account, circuit badge and V
     const rec = secp256k1.sign(personalMessageHash(message), sk, { prehash: false, format: 'recovered' });
     return '0x' + Buffer.from(new Uint8Array([...rec.slice(1), rec[0] + 27])).toString('hex');
   };
+  await env.DB.prepare("UPDATE users SET role = 'demo' WHERE username = 'holder'").run();
   const ch = await a.post('/api/wallet/challenge', { address: wallet });
   assert.match(ch.data.message, /@holder/);
   assert.equal((await a.post('/api/wallet/verify', { nonce: ch.data.nonce, signature: '0x' + '11'.repeat(65) })).status, 400);
@@ -198,6 +199,7 @@ test('wallet link: signed challenge, one wallet per account, circuit badge and V
   const ok = await a.post('/api/wallet/verify', { nonce: ch2.data.nonce, signature: sign(ch2.data.message) });
   assert.equal(ok.status, 200);
   assert.equal(ok.data.user.tapeout.circuits, 3);
+  assert.equal(ok.data.user.demo, false, 'linking a wallet un-marks a Demo account');
   assert.equal(ok.data.user.tapeout.vip, true);
   assert.equal((await a.post('/api/wallet/verify', { nonce: ch2.data.nonce, signature: sign(ch2.data.message) })).status, 400, 'nonces are single use');
   const ch3 = await b.post('/api/wallet/challenge', { address: wallet });

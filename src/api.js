@@ -752,7 +752,8 @@ export async function handleApi(request, env) {
       const taken = await db.prepare('SELECT id FROM users WHERE wallet = ? AND id != ?').bind(row.wallet, me.id).first();
       if (taken) fail(409, 'That wallet is already linked to another Khasi account.');
       const m = await tapeout(env).membership(row.wallet, { fresh: true });
-      const updated = await db.prepare('UPDATE users SET wallet = ?, wallet_at = ?, circuits = ?, processors = ?, circuit_name = NULL, circuit_label = NULL, checked_at = ? WHERE id = ? RETURNING *').bind(row.wallet, now(), m.count, processorList(m), now(), me.id).first();
+      // Signing with a wallet is a deliberate act by a person: a Demo account that links one becomes a normal account.
+      const updated = await db.prepare("UPDATE users SET wallet = ?, wallet_at = ?, circuits = ?, processors = ?, circuit_name = NULL, circuit_label = NULL, checked_at = ?, role = CASE WHEN role = 'demo' THEN NULL ELSE role END WHERE id = ? RETURNING *").bind(row.wallet, now(), m.count, processorList(m), now(), me.id).first();
       return json({ user: selfUser(updated) });
     }
     if (path === '/api/wallet/refresh' && method === 'POST') {
