@@ -8,8 +8,8 @@
     {
       "path": "index.html",
       "contentType": "text/html;charset=utf-8",
-      "bytes": 361660,
-      "sha256": "0x9362400b74e646bdceaa3fff196496c98dc72f08ecced4722b69621e30675096",
+      "bytes": 364466,
+      "sha256": "0xb48f4698574606dafcfa5d370dc173af6b7fcaa7b2c5569157c636ce88ecbd93",
       "chunkSize": 24000,
       "chunkCount": 16
     }

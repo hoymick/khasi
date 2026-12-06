@@ -668,7 +668,7 @@ async function homePage(version) {
     $('#quick-login').onsubmit = (e) => doLogin(e, 'quick-status');
     return loadSocialFeed('/api/feed?scope=all', version);
   }
-  app.innerHTML = `${socialComposer()}<div class="people-row" id="people-row"></div><div class="tabs feed-tabs">${[['all', 'For you'], ['following', 'Following'], ['communities', 'Communities'], ['vip', 'VIP ✦']].map(([k, l]) => `<button class="filter ${tab === k ? 'active' : ''}" data-feed="${k}">${l}</button>`).join('')}</div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div>`;
+  app.innerHTML = `<div class="start-banner"><span><b>New here?</b> Explore Khasi in 6 easy steps.</span><button class="btn secondary" data-view="start">Start here</button></div>${socialComposer()}<div class="people-row" id="people-row"></div><div class="tabs feed-tabs">${[['all', 'For you'], ['following', 'Following'], ['communities', 'Communities'], ['vip', 'VIP ✦']].map(([k, l]) => `<button class="filter ${tab === k ? 'active' : ''}" data-feed="${k}">${l}</button>`).join('')}</div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div>`;
   bind();
   $$('[data-feed]').forEach((b) => { b.onclick = () => { sessionStorage.setItem('khasi-tab', b.dataset.feed); route(); }; });
   bindComposer('post-form', { onPosted: (p) => { if ($('#feed .empty')) $('#feed').innerHTML = ''; $('#feed').insertAdjacentHTML('afterbegin', socialPostHTML(p)); bindPosts($('#feed')); } });
@@ -706,7 +706,7 @@ function leftbarHTML() {
   const t = me.tapeout;
   const item = (view, icon, label, cls = '') => `<button class="lb-item ${cls}" data-view="${view}"><span class="lb-icon">${icon}</span>${label}</button>`;
   return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${face(me)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
-    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread + dmRequests ? ` <b class="badge count">${unread + dmRequests}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('pot', '🫙', 'Community Pot')}${item('founders', '🏅', 'Founding 50')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
+    ${item('home', '🏠', 'Home')}${item('start', '🧭', 'Start here')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread + dmRequests ? ` <b class="badge count">${unread + dmRequests}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('pot', '🫙', 'Community Pot')}${item('founders', '🏅', 'Founding 50')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
     <hr><h4>Communities</h4>${SPACES.map((sp) => `<button class="lb-item" data-space="${sp.slug}"><span class="lb-icon space-mini" style="--h:${sp.hue}">${sp.emoji}</span>${esc(sp.name)}</button>`).join('')}
     <hr><h4>Your TapeOut</h4>${t?.circuit ? `<button class="lb-item" data-tape="${esc(t.circuit.name)}"><span class="lb-icon chip-icon">⛓</span>${esc(t.circuit.label)}</button>` : ''}${t ? item('lounge', '🌙', 'Onchain VIP Lounge') + item('inbox', '📮', 'Circuit inbox') : item('settings', '🔗', 'Link your TapeOut wallet')}
     <p class="lb-foot"><button class="textlink" id="about">About Khasi</button> · <a class="textlink" href="https://github.com/TapeOutProtocol/TapeKit" target="_blank" rel="noopener">Built on TapeKit</a> · X Layer</p>`;
@@ -1387,6 +1387,24 @@ async function foundersPage(version) {
   }
 }
 
+async function startPage() {
+  const L = (v, t) => `<button class="textlink" data-view="${v}">${t}</button>`;
+  const steps = [
+    ['Sign up', `<p>Tap <b>Create new account</b>, pick a username and a password. No wallet needed.</p>${me ? '<p class="lime">✓ Done.</p>' : '<button class="btn" data-view="register">Create new account</button>'}`],
+    ['Post and follow', `<p>Write a hello post on ${L('home', 'Home')}. Then follow 3 people in ${L('search', 'Find people')}.</p>`],
+    ['Message someone', `<p>Open a profile and tap <b>Message</b>. The Trust Chip decides if it lands in their inbox or in <b>Requests</b>.</p>`],
+    ['Watch the chip', `<p>On any profile, tap <b>How the Trust Chip sees @username</b>. Try <a class="textlink" href="#u=sisi">@sisi</a>.</p>`],
+    ['Try free test money', `<p>Get free test OKB from the <a class="textlink" href="https://web3.okx.com/xlayer/faucet" target="_blank" rel="noopener">faucet ↗</a>. Link your wallet in ${L('settings', 'Settings')}. In a chat, tap <b>Pay</b> and tick <b>Test money</b>.</p>`],
+    ['Invite friends', `<p>Open ${L('founders', 'Founding 50')} and share your link. The first 50 people get a Founding badge.</p>`],
+  ];
+  app.innerHTML = `<section class="page narrow start-page"><div class="eyebrow">START HERE · 5 MINUTES · FREE</div><h1>Explore <span class="lime">Khasi</span> in 6 steps</h1>
+    <p class="page-intro">Khasi is a social app where chips on X Layer make the rules, not a server.</p>
+    <ol class="start-steps">${steps.map(([h, b]) => `<li class="form-panel"><h3>${h}</h3>${b}</li>`).join('')}</ol>
+    <div class="form-panel"><h3>Bonus: own a TapeOut circuit?</h3><p>Open the ${L('pot', 'Community Pot')} and tap <b>Claim from the pot</b>. The chip checks your circuits and pays you.</p></div>
+    <p class="service-note">Stuck? Message <a class="textlink" href="#u=sisi">@sisi</a> or <a class="textlink" href="#u=Khadee">@Khadee</a> on Khasi.</p></section>`;
+  bind();
+}
+
 async function statusPage(version) {
   app.innerHTML = `<section class="page narrow">${onchainTabs('status')}<div class="eyebrow"><span class="small-dot"></span> TAPEOUT STATUS · LIVE FROM X LAYER</div><h1>Is TapeOut <em>safe</em> right now?</h1><p class="page-intro">Khasi checks TapeOut’s contracts on X Layer against TAP-10, the TapeOut spec, every time you open this page. Reads must agree across independent node operators (OKX and dRPC).</p><div id="status" class="status-grid"><p class="page-intro">Reading contracts…</p></div></section>`;
   bind();
@@ -1485,6 +1503,7 @@ async function route() {
     else if (hash === 'status') await statusPage(version);
     else if (hash === 'pot') await potPage(version);
     else if (hash === 'founders') await foundersPage(version);
+    else if (hash === 'start') await startPage();
     else if (hash === 'me') navigate(me ? 'u=' + me.username : 'login');
     else if (hash === 'feed-following' || hash === 'feed-vip') { sessionStorage.setItem('khasi-tab', hash.slice(5)); navigate('home'); }
     else await homePage(version);

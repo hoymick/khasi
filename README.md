@@ -21,8 +21,9 @@ Built for **X Layer TapeOut Accelerate** (Build X Series).
 3. **See a chip decide:** open any profile, e.g. [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi), and tap **How the Trust Chip sees @sisi**. Every input Khasi feeds the chip, every answer, and whether X Layer decided it.
 4. **Feel it:** message someone. The Trust Chip decides whether it lands in their inbox or their **Requests**. A brand-new account can't ask strangers for money until the chip says so.
 5. **See a chip pay money:** open **Explore → [Community Pot](https://khasi.hoymick240.workers.dev/#pot)**. An ownerless OKB pot on X Layer that only chip 13.2.101 can pay out of; its [first claim](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b) was decided by the chip.
-6. **See the live numbers:** [Founding 50](https://khasi.hoymick240.workers.dev/#founders) shows people, posts, messages, invites and pot claims, read live from Khasi's database and X Layer's event log ([`/api/stats`](https://khasi.hoymick240.workers.dev/api/stats)).
-7. **Check the chain:** the Trust Chip **14.2.101**, the membership chip **13.2.101** and its onchain edition [13-2-101.tapekit.org](https://13-2-101.tapekit.org); every transaction is listed under [Onchain proof](#onchain-proof-x-layer-mainnet).
+6. **New users:** [Start here](https://khasi.hoymick240.workers.dev/#start) walks anyone through Khasi in 6 steps.
+7. **See the live numbers:** [Founding 50](https://khasi.hoymick240.workers.dev/#founders) shows people, posts, messages, invites and pot claims, read live from Khasi's database and X Layer's event log ([`/api/stats`](https://khasi.hoymick240.workers.dev/api/stats)).
+8. **Check the chain:** the Trust Chip **14.2.101**, the membership chip **13.2.101** and its onchain edition [13-2-101.tapekit.org](https://13-2-101.tapekit.org); every transaction is listed under [Onchain proof](#onchain-proof-x-layer-mainnet).
 
 **Two circuits run Khasi's rules, not Khasi's server:**
 
