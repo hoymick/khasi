@@ -20,16 +20,16 @@ Built for **X Layer TapeOut Accelerate** (Build X Series).
 2. **Join:** open https://khasi.hoymick240.workers.dev, tap **Create new account**, pick a username and password. No wallet.
 3. **See a chip decide:** open any profile, e.g. [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi), and tap **How the Trust Chip sees @sisi**. Every input Khasi feeds the chip, every answer, and whether X Layer decided it.
 4. **Feel it:** message someone. The Trust Chip decides whether it lands in their inbox or their **Requests**. A brand-new account can't ask strangers for money until the chip says so.
-5. **Check the chain:** the membership chip **13.2.101** and its onchain edition [13-2-101.tapekit.org](https://13-2-101.tapekit.org); every transaction is listed under [Onchain proof](#onchain-proof-x-layer-mainnet).
+5. **Check the chain:** the Trust Chip **14.2.101**, the membership chip **13.2.101** and its onchain edition [13-2-101.tapekit.org](https://13-2-101.tapekit.org); every transaction is listed under [Onchain proof](#onchain-proof-x-layer-mainnet).
 
 **Two circuits run Khasi's rules, not Khasi's server:**
 
 | Chip | Gates | Inputs → outputs | What it decides |
 |---|---|---|---|
 | **Membership, 13.2.101** | 23 NAND | circuits held → MEMBER, VIP | badges, VIP feed and lounge |
-| **Trust Chip** (`circuit/khasi-trust.json`) | 172 NAND | circuits held, account age, activity, followers, reports, wallet, "follows you" → INBOX, CAN_REQUEST, CAN_POST, TRUSTED | whether a message reaches the inbox or Requests; who may ask for money; who is muted by reports; the Trusted badge |
+| **Trust Chip, 14.2.101** | 172 NAND | circuits held, account age, activity, followers, reports, wallet, "follows you" → INBOX, CAN_REQUEST, CAN_POST, TRUSTED | whether a message reaches the inbox or Requests; who may ask for money; who is muted by reports; the Trusted badge |
 
-Both netlists are checked on every possible input (256 and 16,384) by the test suite. When a chip is taped out, Khasi reads its stored netlist from X Layer, checks it is byte-for-byte Khasi's, then asks its `eval()`; if X Layer can't answer, it runs the same netlist itself and says so.
+Both chips are taped out on Genesis CPU X (processor `0x73153e5fd2acac604d49d6ca9fea27b750718f22`, circuit IDs 13 and 14) and owned by Khasi's wallet. Both netlists are checked on every possible input (256 and 16,384) by the test suite. For every decision, Khasi reads its stored netlist from X Layer, checks it is byte-for-byte Khasi's, then asks its `eval()`; if X Layer can't answer, it runs the same netlist itself and says so.
 
  The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 
@@ -75,6 +75,8 @@ Both netlists are checked on every possible input (256 and 16,384) by the test s
 |---|---|
 | Bought 23 NAND transistors | [`0x9fe534…bf5de90`](https://www.oklink.com/xlayer/tx/0x9fe53489fd4aabe7e632353bf4e00dea63b8a0d2afdefc8fa8335e7f8bf5de90) |
 | Taped out 13.2.101 | [`0xaaa228…1510eba`](https://www.oklink.com/xlayer/tx/0xaaa228c49aa369245ff6b6dcd8079fa0961e0dfc17733400232f5b2c11510eba) |
+| Bought 172 NAND for the Trust Chip | [`0x049ab1…c269706a`](https://www.oklink.com/xlayer/tx/0x049ab1a616cdb91fe461129d3bad7a0342a922d06c018b7eb7aba795c269706a) |
+| Taped out the Trust Chip 14.2.101 (block 77,766,526; stored netlist matches byte for byte, `eval()` checked on 401 inputs across the whole range, 0 mismatches) | [`0xbdc476…4544b4ae`](https://www.oklink.com/xlayer/tx/0xbdc476add5deefc40de61b3057767ecf6f533e518cbe91b896768ad04544b4ae) |
 | Opened its container | [`0xfcf065…2edef2d`](https://www.oklink.com/xlayer/tx/0xfcf06568bd58eb438cd04aaf518bb6e03aac0af2ebb123c104d2bccd12edef2d) |
 | Uploaded Khasi, part 1 of 14 | [`0xa0e2a9…a1ba20`](https://www.oklink.com/xlayer/tx/0xa0e2a98ad3cae186b64d227b6cd0b9f115e88bb3f2faa25b7ad3285f12a1ba20) |
 | Uploaded Khasi, part 2 of 14 | [`0xdca91a…2affc6`](https://www.oklink.com/xlayer/tx/0xdca91ad8539e76d2139471a15a3a67808df4ba1b6c4c2429db1343a6902affc6) |

@@ -48,7 +48,7 @@ Khasi is a free social app, laid out like Facebook, built around TapeOut. Anyone
 
 ### Messaging
 - **Private direct messages** with unread counts and a clean conversation list.
-- **Message requests, decided by the Trust Chip:** whether a message from someone you don't follow reaches your inbox or waits in **Requests** is decided by Khasi's second circuit, the 172-gate Trust Chip, from the sender's circuits, account age, activity, followers, reports and wallet. You can **Accept** or **Delete** requests.
+- **Message requests, decided by the Trust Chip:** whether a message from someone you don't follow reaches your inbox or waits in **Requests** is decided by Khasi's second circuit, the 172-gate Trust Chip **14.2.101** (circuit ID 14 on processor `0x73153e5fd2acac604d49d6ca9fea27b750718f22`, taped out in tx `0xbdc476add5deefc40de61b3057767ecf6f533e518cbe91b896768ad04544b4ae`), from the sender's circuits, account age, activity, followers, reports and wallet. You can **Accept** or **Delete** requests.
 - **The Trust Chip also decides** who may ask for money in chat, who is muted by reports (3 or more from real accounts in 30 days), and who earns the **Trusted** badge. Anyone can open **How the Trust Chip sees @name** to see every input and answer, and whether X Layer decided it.
 - **📷 Photos in chat,** shrunk in the browser, stored privately, and served only to the two people in the chat.
 - **💸 Pay in chat:** send OKB, USD₮0, USDT or USDC on X Layer, wallet to wallet. Khasi never holds funds.

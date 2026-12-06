@@ -8,5 +8,10 @@
     "id": 13,
     "name": "13.2.101"
   },
-  "_membershipCircuit": "The Khasi Membership circuit once it is taped out on X Layer, e.g. {\"processor\": \"0x...\", \"id\": 1, \"name\": \"1.2.485\"}. While null, Khasi evaluates the same netlist (src/membership.js) locally. See docs/LAUNCH.md."
+  "_membershipCircuit": "The Khasi Membership circuit once it is taped out on X Layer, e.g. {\"processor\": \"0x...\", \"id\": 1, \"name\": \"1.2.485\"}. While null, Khasi evaluates the same netlist (src/membership.js) locally. See docs/LAUNCH.md.",
+  "trustCircuit": {
+    "processor": "0x73153e5fd2acac604d49d6ca9fea27b750718f22",
+    "id": 14,
+    "name": "14.2.101"
+  }
 }
