@@ -668,7 +668,7 @@ async function homePage(version) {
     $('#quick-login').onsubmit = (e) => doLogin(e, 'quick-status');
     return loadSocialFeed('/api/feed?scope=all', version);
   }
-  app.innerHTML = `<div class="start-banner"><span><b>New here?</b> Explore Khasi in 6 easy steps.</span><button class="btn secondary" data-view="start">Start here</button></div>${socialComposer()}<div class="people-row" id="people-row"></div><div class="tabs feed-tabs">${[['all', 'For you'], ['following', 'Following'], ['communities', 'Communities'], ['vip', 'VIP ✦']].map(([k, l]) => `<button class="filter ${tab === k ? 'active' : ''}" data-feed="${k}">${l}</button>`).join('')}</div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div>`;
+  app.innerHTML = `<div class="start-banner"><span><b>New here?</b> Explore Khasi in 6 easy steps.</span><span class="banner-btns"><button class="btn secondary" data-view="start">Start here</button><button class="btn" data-view="founders">Invite friends</button></span></div>${socialComposer()}<div class="people-row" id="people-row"></div><div class="tabs feed-tabs">${[['all', 'For you'], ['following', 'Following'], ['communities', 'Communities'], ['vip', 'VIP ✦']].map(([k, l]) => `<button class="filter ${tab === k ? 'active' : ''}" data-feed="${k}">${l}</button>`).join('')}</div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div>`;
   bind();
   $$('[data-feed]').forEach((b) => { b.onclick = () => { sessionStorage.setItem('khasi-tab', b.dataset.feed); route(); }; });
   bindComposer('post-form', { onPosted: (p) => { if ($('#feed .empty')) $('#feed').innerHTML = ''; $('#feed').insertAdjacentHTML('afterbegin', socialPostHTML(p)); bindPosts($('#feed')); } });
@@ -706,7 +706,7 @@ function leftbarHTML() {
   const t = me.tapeout;
   const item = (view, icon, label, cls = '') => `<button class="lb-item ${cls}" data-view="${view}"><span class="lb-icon">${icon}</span>${label}</button>`;
   return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${face(me)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
-    ${item('home', '🏠', 'Home')}${item('start', '🧭', 'Start here')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread + dmRequests ? ` <b class="badge count">${unread + dmRequests}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('pot', '🫙', 'Community Pot')}${item('founders', '🏅', 'Founding 50')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
+    ${item('home', '🏠', 'Home')}${item('start', '👋', 'Start here')}${item('messages', '💬', 'Messages' + (unread + dmRequests ? ` <b class="badge count">${unread + dmRequests}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('settings', '⚙️', 'Settings')}
     <hr><h4>Communities</h4>${SPACES.map((sp) => `<button class="lb-item" data-space="${sp.slug}"><span class="lb-icon space-mini" style="--h:${sp.hue}">${sp.emoji}</span>${esc(sp.name)}</button>`).join('')}
     <hr><h4>Your TapeOut</h4>${t?.circuit ? `<button class="lb-item" data-tape="${esc(t.circuit.name)}"><span class="lb-icon chip-icon">⛓</span>${esc(t.circuit.label)}</button>` : ''}${t ? item('lounge', '🌙', 'Onchain VIP Lounge') + item('inbox', '📮', 'Circuit inbox') : item('settings', '🔗', 'Link your TapeOut wallet')}
     <p class="lb-foot"><button class="textlink" id="about">About Khasi</button> · <a class="textlink" href="https://github.com/TapeOutProtocol/TapeKit" target="_blank" rel="noopener">Built on TapeKit</a> · X Layer</p>`;
@@ -1203,7 +1203,7 @@ async function searchPage(version) {
 }
 
 function onchainTabs(active) {
-  return `<div class="tabs onchain-tabs">${[['explore', 'Explore'], ['square', 'Onchain Square'], ['lounge', 'VIP Lounge'], ['inbox', 'Circuit inbox'], ['status', 'Status']].map(([k, l]) => `<button class="filter ${active === k ? 'active' : ''}" data-view="${k}">${l}</button>`).join('')}</div>`;
+  return `<div class="tabs onchain-tabs">${[['explore', 'Explore'], ['circuit', 'Get a circuit'], ['pot', 'Community Pot'], ['founders', 'Founding 50'], ['square', 'Onchain Square'], ['lounge', 'VIP Lounge'], ['inbox', 'Circuit inbox'], ['status', 'Status']].map(([k, l]) => `<button class="filter ${active === k ? 'active' : ''}" data-view="${k}">${l}</button>`).join('')}</div>`;
 }
 
 
@@ -1304,7 +1304,7 @@ async function circuitsTab(cpu, version, from = 1) {
 const POT_ERRORS = { '0x5ac50c78': 'One of those circuits isn’t owned by this wallet.', '0x4702834f': 'One of your circuits was already counted in a claim this week.', '0x646cf558': 'This wallet already claimed this week. Come back next week.', '0x1f127ce4': 'The chip says you’re not a member yet: you need at least one TapeOut circuit.', '0x969bf728': 'The pot is empty right now.', '0x395919fd': 'No circuits found for this wallet.', '0x050f51cc': 'One processor wasn’t a TapeOut processor.' };
 const potError = (e) => { const d = String(e?.data?.data || e?.data || e?.message || ''); const k = Object.keys(POT_ERRORS).find((x) => d.includes(x.slice(2))); return k ? POT_ERRORS[k] : (e?.message || 'X Layer says this would fail.'); };
 async function potPage(version) {
-  app.innerHTML = `<section class="page pot-page"><div class="eyebrow">ON X LAYER · DECIDED BY CHIP 13.2.101</div><h1>The Community <span class="lime">Pot</span></h1>
+  app.innerHTML = `<section class="page pot-page">${onchainTabs('pot')}<div class="eyebrow">ON X LAYER · DECIDED BY CHIP 13.2.101</div><h1>The Community <span class="lime">Pot</span></h1>
     <p class="page-intro">A pot of OKB that only Khasi’s membership chip can pay out of. Anyone can fund it. Members claim 2% a week, VIPs 5%. To claim, the pot checks your TapeOut circuits on X Layer and asks chip 13.2.101. No owner, no admin: nobody can take the money out except through the chip.</p>
     <div id="pot-body"><p class="page-intro">Reading the pot from X Layer…</p></div></section>`;
   if (!POT) { $('#pot-body').innerHTML = '<div class="empty"><h3>Launching soon.</h3><p>The pot contract is being deployed on X Layer.</p></div>'; return; }
@@ -1322,7 +1322,7 @@ async function potPage(version) {
       const [m, last] = await Promise.all([khasi.membership(who, { fresh: true }), xlayerCall('eth_call', [{ to: POT, data: '0x928d08c0' + word32(who) }, 'latest'])]);
       if (version !== routeID) return;
       const claimed = W(last, 0) === W(ep, 0) + 1n;
-      $('#pot-status').innerHTML = `Your linked wallet ${short(who)} holds <b>${m.count}</b> TapeOut circuit(s). Chip 13.2.101 says: <b class="${m.member ? 'lime' : ''}">${m.vip ? 'VIP ✦' : m.member ? 'MEMBER' : 'not a member yet'}</b>.${claimed ? ' <b>You already claimed this week.</b>' : m.member ? ` You can claim <b>${okb(W(m.vip ? vShare : mShare, 0))}</b>.` : ' Get a TapeOut circuit to join.'}`;
+      $('#pot-status').innerHTML = `Your linked wallet ${short(who)} holds <b>${m.count}</b> TapeOut circuit(s). Chip 13.2.101 says: <b class="${m.member ? 'lime' : ''}">${m.vip ? 'VIP ✦' : m.member ? 'MEMBER' : 'not a member yet'}</b>.${claimed ? ' <b>You already claimed this week.</b>' : m.member ? ` You can claim <b>${okb(W(m.vip ? vShare : mShare, 0))}</b>.` : ' <a class="textlink" href="#circuit">Get your first circuit →</a>'}`;
       $('#pot-claim').disabled = claimed || !m.member;
     } catch { $('#pot-status').textContent = 'X Layer didn’t answer. Try again in a moment.'; }
   }
@@ -1374,7 +1374,7 @@ async function foundersPage(version) {
   const n = (v) => `<b>${Number(v).toLocaleString()}</b>`;
   const okb = s.pot ? formatOKB(BigInt(s.pot.paidWei)) : '';
   const link = me ? inviteLink(me.username) : '';
-  app.innerHTML = `<section class="page founders-page"><div class="eyebrow">LIVE FROM KHASI AND X LAYER</div><h1>The Founding <span class="lime">50</span></h1>
+  app.innerHTML = `<section class="page founders-page">${onchainTabs('founders')}<div class="eyebrow">LIVE FROM KHASI AND X LAYER</div><h1>The Founding <span class="lime">50</span></h1>
     <p class="page-intro">The first 50 people on Khasi get a numbered <b>Founding</b> badge on their profile, forever. ${s.foundersLeft ? `<b class="lime">${s.foundersLeft} spots left.</b>` : 'All 50 spots are taken.'} Bring friends with your invite link and climb the board.</p>
     <div class="pot-stats founders-stats"><div><small>People on Khasi</small>${n(s.users)}</div><div><small>Joined this week</small>${n(s.week)}</div><div><small>Wallets linked</small>${n(s.wallets)}</div><div><small>Posts</small>${n(s.posts)}</div><div><small>Messages</small>${n(s.messages)}</div><div><small>Follows</small>${n(s.follows)}</div>${s.pot ? `<div><small>Pot claims, decided by chip 13.2.101</small>${n(s.pot.claims)} <span class="handle">by ${s.pot.wallets} wallet(s) · ${okb} paid</span></div>` : ''}<div><small>Joined by invite</small>${n(s.invited)}</div></div>
     <div class="form-panel"><h3>Your invite link</h3>${me ? `<p class="service-note">${s.me?.founder ? `You're <b class="lime">Founding #${s.me.founder}</b>. ` : ''}You've brought <b>${s.me?.invites || 0}</b> ${s.me?.invites === 1 ? 'person' : 'people'} to Khasi.</p><div class="pot-fund"><input id="inv-link" readonly value="${esc(link)}" style="flex:1;min-width:240px"><button class="btn" id="inv-copy">Copy</button>${navigator.share ? '<button class="btn secondary" id="inv-share">Share</button>' : ''}</div>` : '<p class="service-note">Sign up to get your own invite link. No wallet needed.</p><button class="btn" data-view="register">Sign up</button>'}</div>
@@ -1400,9 +1400,77 @@ async function startPage() {
   app.innerHTML = `<section class="page narrow start-page"><div class="eyebrow">START HERE · 5 MINUTES · FREE</div><h1>Explore <span class="lime">Khasi</span> in 6 steps</h1>
     <p class="page-intro">Khasi is a social app where chips on X Layer make the rules, not a server.</p>
     <ol class="start-steps">${steps.map(([h, b]) => `<li class="form-panel"><h3>${h}</h3>${b}</li>`).join('')}</ol>
-    <div class="form-panel"><h3>Bonus: own a TapeOut circuit?</h3><p>Open the ${L('pot', 'Community Pot')} and tap <b>Claim from the pot</b>. The chip checks your circuits and pays you.</p></div>
+    <div class="form-panel"><h3>Bonus: get a TapeOut circuit</h3><p>${L('circuit', 'Get your first circuit')} (about 0.002 OKB), then open the ${L('pot', 'Community Pot')} and tap <b>Claim from the pot</b>. The chip checks your circuits and pays you.</p></div>
     <p class="service-note">Stuck? Message <a class="textlink" href="#u=sisi">@sisi</a> or <a class="textlink" href="#u=Khadee">@Khadee</a> on Khasi.</p></section>`;
   bind();
+}
+
+// Get your first circuit: buy one NAND transistor and tape out a one-gate circuit on Genesis CPU X (processor 101),
+// in the person's own wallet, then link it to Khasi. Rehearsed on a mainnet fork: about 0.002 OKB in all.
+const CARD = { cpu: '0x73153e5fd2acac604d49d6ca9fea27b750718f22', index: 101, netlist: '00000002000002', nIn: 1, nOut: 1 };
+async function sendTx(tx, log) {
+  await chainOK();
+  log('Checking on X Layer first…');
+  const g = BigInt(await xlayerCall('eth_estimateGas', [tx]).catch((e) => { throw Error('X Layer says this would fail: ' + (e.message || e)); }));
+  const price = BigInt(await xlayerCall('eth_gasPrice', []));
+  tx = { ...tx, gas: '0x' + (g * 13n / 10n).toString(16), gasPrice: '0x' + (price * 12n / 10n).toString(16) };
+  log('Confirm in your wallet…');
+  const hash = await injected.request({ method: 'eth_sendTransaction', params: [tx] });
+  log(`Sent <a class="textlink" href="https://www.oklink.com/xlayer/tx/${hash}" target="_blank" rel="noopener">${hash.slice(0, 10)}… ↗</a>. Waiting for X Layer…`);
+  for (let i = 0; i < 90; i++) { await new Promise((r) => setTimeout(r, 2000)); const rc = await xlayerCall('eth_getTransactionReceipt', [hash]).catch(() => null); if (rc) { if (rc.status !== '0x1') throw Error('It failed on X Layer. Only gas was spent.'); return { hash, rc }; } }
+  throw Error('Still confirming: ' + hash);
+}
+async function circuitPage(version) {
+  app.innerHTML = `<section class="page narrow circuit-page">${onchainTabs('circuit')}<div class="eyebrow">ON X LAYER · ABOUT 0.002 OKB · 2 APPROVALS</div><h1>Get your first <span class="lime">TapeOut circuit</span></h1>
+    <p class="page-intro">A TapeOut circuit is a tiny logic chip that lives on X Layer and belongs to your wallet. Owning one makes Khasi’s chip 13.2.101 call you a <b>MEMBER</b>, and lets you claim from the Community Pot.</p>
+    <div class="form-panel"><h3>What you’ll make</h3><p class="service-note">A one-gate circuit, the smallest a chip can be: one NAND gate that flips its input. It’s yours forever and has its own number, like <b>15.2.101</b>.</p>
+    <p class="service-note">Cost: 1 NAND transistor (0.00066 OKB with its fee) + the tapeout fee (0.0013 OKB) + a little gas. You need about <b>0.0025 OKB on X Layer</b> to be safe. No OKB yet? Buy OKB in the OKX app and withdraw it to your wallet on the <b>X Layer</b> network.</p></div>
+    <div class="form-panel"><h3>Make it</h3><p id="cc-status" class="service-note">${me ? '' : 'Log in to Khasi first.'}</p><button class="btn" id="cc-go">${address ? 'Make my circuit' : 'Connect wallet'}</button><div id="cc-log" class="service-note cc-log"></div></div>
+    <p class="service-note">Every step is checked on X Layer before your wallet opens. Khasi never holds your money: you pay the TapeOut contracts directly.</p></section>`;
+  bind();
+  const go = $('#cc-go'), status = (t) => { $('#cc-status').innerHTML = t; }, log = (t) => { $('#cc-log').innerHTML += `<div>${t}</div>`; };
+  if (!me) { go.textContent = 'Log in'; go.onclick = () => navigate('login'); return; }
+  go.onclick = async () => {
+    if (!address) { walletOptions(); return; }
+    go.disabled = true; $('#cc-log').innerHTML = '';
+    try {
+      await chainOK();
+      const T = '0x' + (await xlayerCall('eth_call', [{ to: CARD.cpu, data: '0x6fbd1719' }, 'latest'])).slice(26);
+      const fee = BigInt(await xlayerCall('eth_call', [{ to: CARD.cpu, data: '0xadfb2b69' }, 'latest']));
+      const nand = BigInt(await xlayerCall('eth_call', [{ to: T, data: '0x00fdd58e' + word32(address) + word32(0) }, 'latest']));
+      const bal = BigInt(await xlayerCall('eth_getBalance', [address, 'latest']));
+      if (nand < 1n) {
+        status('Step 1 of 2 · Buy 1 NAND transistor');
+        const data = '0x1b2ef1ca' + word32(0) + word32(1);
+        const ok = async (v) => { try { await xlayerCall('eth_call', [{ from: address, to: T, data, value: '0x' + v.toString(16) }, 'latest', { [address]: { balance: '0x' + (10n ** 24n).toString(16) } }]); return true; } catch { return false; } };
+        let hi = 10n ** 16n, lo = 0n;
+        if (!(await ok(hi))) throw Error('Genesis CPU X isn’t selling transistors right now. Try again later.');
+        while (hi - lo > 10n ** 9n) { const m = (lo + hi) / 2n; if (await ok(m)) hi = m; else lo = m; }
+        if (bal < hi + fee + 10n ** 14n) throw Error(`This wallet has ${formatOKB(bal)}. You need about ${formatOKB(hi + fee + 2n * 10n ** 14n)} on X Layer.`);
+        await sendTx({ from: address, to: T, data, value: '0x' + hi.toString(16) }, log);
+        log('<b class="lime">✓ You own 1 NAND transistor.</b>');
+      } else if (bal < fee + 10n ** 14n) throw Error(`This wallet has ${formatOKB(bal)}. You need about ${formatOKB(fee + 2n * 10n ** 14n)} on X Layer.`);
+      status('Step 2 of 2 · Tape out your circuit');
+      const data = '0x7bd3ac1d' + word32(0x60) + word32(CARD.nIn) + word32(CARD.nOut) + word32(CARD.netlist.length / 2) + CARD.netlist.padEnd(64, '0');
+      const { hash, rc } = await sendTx({ from: address, to: CARD.cpu, data, value: '0x' + fee.toString(16) }, log);
+      const ev = rc.logs.find((l) => l.address.toLowerCase() === CARD.cpu && l.topics[0] === '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef');
+      const id = ev ? Number(BigInt(ev.topics[3])) : null;
+      log(`<b class="lime">✓ Your circuit ${id ? `<b>${id}.2.101</b> ` : ''}is on X Layer.</b> <a class="textlink" href="https://www.oklink.com/xlayer/tx/${hash}" target="_blank" rel="noopener">See it ↗</a>`);
+      if (me.wallet && me.wallet.toLowerCase() === address.toLowerCase()) {
+        me = (await api('POST', '/api/wallet/refresh')).user;
+        status(`<b class="lime">Done! Chip 13.2.101 now counts ${me.tapeout?.circuits || 1} circuit(s): you’re a ${me.tapeout?.vip ? 'VIP' : 'MEMBER'}.</b>`);
+      } else {
+        status('Last step: link this wallet to your Khasi profile (free, just a signature).');
+        const ch = await api('POST', '/api/wallet/challenge', { address });
+        const hexMsg = '0x' + [...new TextEncoder().encode(ch.message)].map((x) => x.toString(16).padStart(2, '0')).join('');
+        const signature = await injected.request({ method: 'personal_sign', params: [hexMsg, address] });
+        me = (await api('POST', '/api/wallet/verify', { nonce: ch.nonce, signature })).user;
+        status(`<b class="lime">Done! Wallet linked. Chip 13.2.101 counts ${me.tapeout?.circuits || 1} circuit(s): you’re a ${me.tapeout?.vip ? 'VIP' : 'MEMBER'}.</b>`);
+      }
+      go.textContent = 'Claim from the Community Pot →'; go.disabled = false; go.onclick = () => navigate('pot');
+      toast('You own a TapeOut circuit!');
+    } catch (e) { status(`<span class="err">${esc(errorText ? errorText(e) : (e.message || String(e)))}</span>`); go.disabled = false; }
+  };
 }
 
 async function statusPage(version) {
@@ -1480,7 +1548,7 @@ async function route() {
   if (!meLoaded) await loadMe();
   if (version !== routeID) return;
   const view = hash.split('=')[0];
-  const section = { communities: 'communities', c: 'communities', square: 'explore', pot: 'explore', founders: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
+  const section = { communities: 'communities', c: 'communities', square: 'explore', pot: 'explore', circuit: 'explore', founders: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
   $$('nav .nav').forEach((b) => b.classList.toggle('active', b.dataset.view === section || (section === 'me' && b.dataset.view === 'me')));
   layout(view, version);
   try {
@@ -1504,6 +1572,7 @@ async function route() {
     else if (hash === 'pot') await potPage(version);
     else if (hash === 'founders') await foundersPage(version);
     else if (hash === 'start') await startPage();
+    else if (hash === 'circuit') await circuitPage(version);
     else if (hash === 'me') navigate(me ? 'u=' + me.username : 'login');
     else if (hash === 'feed-following' || hash === 'feed-vip') { sessionStorage.setItem('khasi-tab', hash.slice(5)); navigate('home'); }
     else await homePage(version);
