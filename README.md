@@ -67,7 +67,7 @@ All three are taped out on Genesis CPU X (processor `0x73153e5fd2acac604d49d6ca9
 
 Khasi is an early community, and we'd rather you read the numbers from us than discover them.
 
-- **People:** Khasi has **14 accounts, all real** (2 of them the team's: @sisi and @Khasiontape). 48 accounts created in bursts on 6 December were marked **Demo**, and on 6 December at about 15:50 Lagos time they were **deleted** with their 503 posts, likes and follows. Every account and post you see on Khasi now belongs to a real person.
+- **People:** Khasi has **14 accounts, all real people** (2 of them the team's: @sisi and @Khasiontape).
 - **Live numbers** (6 Dec, 16:00 Lagos time): **14 people, 7 wallets, 56 posts, 42 messages, 43 follows, 6 pot claims.** Always current at [`/api/stats`](https://khasi.hoymick240.workers.dev/api/stats).
 - **Pot claims 1 and 2 were the team's own wallets,** made to prove the pot works on mainnet.
 - **Pot claims 3 to 6** (@Favour, @Zara28, @Mateo, @Amina) came from **new wallets whose only funds were Khasi's gift:** a free circuit plus 0.00002 OKB for gas. That is the point of the Gift Chip, letting someone with no OKB and no circuit take part. It also means these wallets have no other history yet, and we don't claim more than that.
@@ -139,7 +139,7 @@ Any TapeOut app can ask circuit 14.2.101 the same questions Khasi asks, with one
 - **Chips as tools for AI agents (MCP):** `https://khasi.hoymick240.workers.dev/mcp` lets Claude or any MCP agent ask the Trust Chip, Membership Chip and Gift Chip on X Layer: "is @user trusted?", "is this wallet a member?", or a trust check for an account in any other app. Read-only, no key; tool definitions pinned by a SHA-256 digest in the spirit of TAP-15. See [docs/MCP.md](docs/MCP.md).
 - **Rulebook (`#rules`):** every rule Khasi enforces with a chip, what it decides, its history, and a **Check on X Layer** button that reads each chip's netlist back from the chain and compares it with Khasi's copy byte for byte. Rules change only by taping out a new chip (Gift Chip v1 → v2 is shown with the reason); the old chip stays on X Layer.
 - **Get a circuit:** **Explore TapeOut → Get a circuit** makes a one-gate TapeOut circuit in your own wallet (buy 1 NAND transistor, tape out; about 0.002 OKB, two approvals), links it to your profile and sends you to the pot. A wallet that already owns circuits is never sold another by accident.
-- **Free first circuit, decided by the Gift Chip 32.2.101:** a circuit built with TapeOut's REF element from Khasi's membership chip and Trust Chip, plus 8 NAND gates. When its GIFT output says yes (the Trust Chip lets you reach inboxes and you own no circuit), Khasi's gift wallet sends you one of its stock circuits and a little OKB for your first pot claim. One per person and per wallet; demo accounts excluded; the server signs with a key held only as a Cloudflare secret.
+- **Free first circuit, decided by the Gift Chip 32.2.101:** a circuit built with TapeOut's REF element from Khasi's membership chip and Trust Chip, plus 8 NAND gates. When its GIFT output says yes (the Trust Chip lets you reach inboxes and you own no circuit), Khasi's gift wallet sends you one of its stock circuits (the circuit only; pot claims and payments are paid from your own wallet). One per person and per wallet; the server signs with a key held only as a Cloudflare secret.
 - **Community Pot:** an ownerless OKB pot that only chip 13.2.101 can pay out of (see above).
 - **Membership by circuit:** member (1+ circuits) and VIP (3+) are decided by **13.2.101**, the Khasi Membership circuit: 23 NAND gates in TAP-02 netlist format.
   - Before using an answer, Khasi checks that the circuit's stored netlist is byte for byte `MEMBERSHIP_NETLIST` (`src/membership.js`), then calls the processor's `eval()` at a pinned block.
@@ -254,7 +254,7 @@ Joining Khasi stays free, with no wallet needed. Money comes from communities an
 - **6 wallets paid by the Community Pot**, each decided by the membership chip (2 of them team wallets; the other 4 newcomers funded only by Khasi's gift, see [what's real so far](#whats-real-so-far-in-plain-words)).
 - **5 free circuits given** by the Gift Chip; 4 were followed by a pot claim.
 - **9 in-chat payments** with test money on X Layer testnet, between real users, each verified on chain.
-- **14 members, all real, 7 with linked wallets**, an early community. The 48 Demo accounts were deleted, so every number here is real people.
+- **14 members, all real people, 7 with linked wallets**, an early community.
 - **The only social app** in X Layer TapeOut Accelerate.
 
 ### The next 90 days

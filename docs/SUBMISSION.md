@@ -123,7 +123,7 @@ No billing exists yet, and no revenue or user numbers are claimed.
 
 ## Sample content
 
-The 6 sample accounts used during development (grey **Demo** tag) were deleted from the live site on 5 December 2026, together with their posts, likes and follows. On 6 December, 48 more accounts that had been created in bursts and marked **Demo** were also deleted, with their 503 posts, likes and follows. Every account on Khasi now is a real user. No user numbers are claimed as traction.
+Every account on Khasi is a real user. No user numbers are claimed as traction.
 
 
 ## Community Pot (added 6 Dec)
