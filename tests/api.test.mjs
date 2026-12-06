@@ -643,3 +643,19 @@ test('stats count only counted accounts and what they did, so the numbers agree 
   const s = (await a.get('/api/stats')).data;
   assert.equal(s.users, 2); assert.equal(s.posts, 1); assert.equal(s.follows, 1);
 });
+
+test('free circuit: a missed X Layer read is retried instead of failing the gift', async () => {
+  let calls = 0; const sent = [];
+  const env = { DB: createD1(), khasi: { membership: async () => { if (++calls === 1) throw Error('node missed'); return { count: 0 }; } },
+    giftCircuit: { processor: '0x73153e5fd2acac604d49d6ca9fea27b750718f22', id: 32, name: '32.2.101' },
+    giftEval: (() => { let n = 0; return async (v) => { if (++n === 1) throw Error('node missed'); const d = giftRule(v); return (d.gift ? 1 : 0) | (d.member ? 2 : 0); }; })(),
+    giftSend: async (tx) => { sent.push(tx); return '0x' + String(sent.length).padStart(64, '0'); }, giftFrom: '0x00000000000000000000000000000000000091f7' };
+  await env.DB.prepare('INSERT INTO gift_stock(circuit_id) VALUES (40)').run();
+  const a = client(env);
+  await a.post('/api/register', { username: 'retry_me', password: 'correct horse' }, { ip: '7.7.7.0' });
+  await env.DB.prepare('UPDATE users SET wallet = ? WHERE username = ?').bind('0x0000000000000000000000000000000000007e77', 'retry_me').run();
+  await a.post('/api/posts', { body: 'hi' });
+  for (let i = 0; i < 5; i++) { const f = client(env); await f.post('/api/register', { username: 'rfan_' + i, password: 'correct horse' }, { ip: '7.7.7.' + (i + 1) }); await f.post('/api/users/retry_me/follow'); }
+  const r = await a.post('/api/gift');
+  assert.equal(r.status, 200); assert.equal(r.data.given.circuit, '40.2.101'); assert.equal(sent.length, 2);
+});

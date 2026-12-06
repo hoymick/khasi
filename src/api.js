@@ -281,7 +281,9 @@ export async function handleApi(request, env) {
       const facts = await trustFacts(db, me);
       const input = trustInputs(facts);
       let d;
-      try { d = await askGiftChip(env, input); } catch { if (method === 'GET') return json({ ...base, decision: null }); fail(503, 'X Layer did not answer. Try again in a moment.'); }
+      // Public X Layer nodes sometimes miss a request: try the chip up to 3 times before giving up.
+      for (let i = 0; i < 3 && !d; i++) { try { d = await askGiftChip(env, input); } catch { if (i < 2) await new Promise((r) => setTimeout(r, 400 * (i + 1))); } }
+      if (!d) { if (method === 'GET') return json({ ...base, decision: null }); fail(503, 'X Layer did not answer. Try again in a moment.'); }
       const why = !me.wallet ? 'Link a wallet in Settings first: that is where your circuit goes.'
         : d.member ? 'You already own a TapeOut circuit, so the chip keeps gifts for newcomers.'
         : !d.gift ? 'The Trust Chip doesn’t let you reach inboxes yet: get 5 followers and make a post (with a linked wallet), and have fewer than 2 reports.'
@@ -293,8 +295,15 @@ export async function handleApi(request, env) {
       if (!base.enabled) fail(503, 'Free circuits aren’t switched on yet.');
       if (!me.wallet) fail(400, why);
       if (!d.gift) fail(403, `The Gift Chip says not yet. ${why}`.trim());
-      const held = await tapeout(env).membership(me.wallet, { fresh: true }).catch(() => null);
-      if (!held) fail(503, 'X Layer did not answer. Try again in a moment.');
+      let held = null;
+      for (let i = 0; i < 3 && !held; i++) { held = await tapeout(env).membership(me.wallet, { fresh: true }).catch(() => null); if (!held && i < 2) await new Promise((r) => setTimeout(r, 400 * (i + 1))); }
+      if (!held) {
+        // Fall back to the wallet's balance on Genesis CPU X, where Khasi's gifts and chips live.
+        const w = (x) => BigInt(x).toString(16).padStart(64, '0');
+        const bal = await xl('eth_call', [{ to: chip.processor, data: '0x70a08231' + w(me.wallet) }, 'latest']).catch(() => null);
+        if (bal === null) fail(503, 'X Layer did not answer. Try again in a moment.');
+        held = { count: Number(BigInt(bal)) + (me.circuits || 0) };
+      }
       if (held.count > 0) { await db.prepare('UPDATE users SET circuits = ? WHERE id = ?').bind(held.count, me.id).run(); fail(403, 'Your wallet already owns a TapeOut circuit, so the gifts are kept for newcomers.'); }
       if (!(await allow(db, 'gift-day', 40, 86400))) fail(429, 'Today’s free circuits are all given. Try again tomorrow.');
       const pick = await db.prepare('UPDATE gift_stock SET given_to = ?1, wallet = ?2, given_at = ?3 WHERE circuit_id = (SELECT circuit_id FROM gift_stock WHERE given_to IS NULL ORDER BY circuit_id LIMIT 1) AND given_to IS NULL RETURNING circuit_id').bind(me.id, me.wallet, now()).first().catch(() => null);

@@ -1461,7 +1461,12 @@ async function giftPanel(version) {
       el.innerHTML = head + `<p><b class="lime">✓ ${esc(r.given.circuit)} is on its way to your wallet.</b> Circuit ${link(r.given.tx)}${r.given.gasTx ? ` · a little OKB for gas ${link(r.given.gasTx)}` : ''}</p><p class="service-note">It takes a few seconds to land. Then claim from the pot.</p><button class="btn" data-view="pot">Claim from the Community Pot →</button>`;
       bind(); toast('Your free circuit is on its way!');
       setTimeout(() => api('POST', '/api/wallet/refresh').then((x) => { me = x.user; }).catch(() => {}), 8000);
-    } catch (e) { $('#gift-status').textContent = e.message; b.disabled = false; }
+    } catch (e) {
+      // The gift may have gone through even if this answer was lost: ask before showing an error.
+      const again = await api('GET', '/api/gift').catch(() => null);
+      if (again?.given) { giftPanel(version); toast('Your free circuit is on its way!'); return; }
+      $('#gift-status').textContent = e.message; b.disabled = false;
+    }
   };
 }
 
