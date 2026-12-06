@@ -148,3 +148,5 @@ https://youtu.be/g0TIXkJgJko (2:13): the Trust Chip, the Community Pot and its p
 Third pot claim, by @Favour with the gifted circuit: [`0x7bfd848a…`](https://www.oklink.com/xlayer/tx/0x7bfd848af80186e7ff4613d107e5191df20f7b1cefb6f16ad583d0821cdfba3c).
 
 Second free circuit, 23.2.101 to @Zara28, and the fourth pot claim: [`0x55d31ad6…`](https://www.oklink.com/xlayer/tx/0x55d31ad6f902e111dbbb061f1fbd2b196ef9b6aa99063100f8a513a443158358).
+
+Free circuits 24.2.101 (@Mateo) and 25.2.101 (@Amina), and the fifth and sixth pot claims: [`0xd498aa7e…`](https://www.oklink.com/xlayer/tx/0xd498aa7ea827c2173e026aa42a8597e832a0497dd9578155eebcad6ea748b471), [`0x8364e12f…`](https://www.oklink.com/xlayer/tx/0x8364e12f9d82b535e7c0b6da032d9c7f18802d9d43afb884c77f80b773caf83e).
