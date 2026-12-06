@@ -10,7 +10,7 @@ Three taped-out circuits on X Layer run Khasi's rules. One controls an ownerless
 |---|---|
 | **Live app** | https://khasi.hoymick240.workers.dev |
 | **Onchain edition (DeWEB)** | `13.2.101.tape`, opened through the gateway at https://13-2-101.tapekit.org |
-| **Khasi's circuit** | **13.2.101**: Khasi Membership, circuit #13 on Genesis CPU X (processor 101, `0x73153e5fd2acac604d49d6ca9fea27b750718f22`), X Layer mainnet |
+| **Khasi's chips** | **13.2.101** Membership, **14.2.101** Trust Chip, **21.2.101** Gift Chip (built from the other two): circuits #13, #14 and #21 on Genesis CPU X (processor 101, `0x73153e5fd2acac604d49d6ca9fea27b750718f22`), X Layer mainnet |
 | **Circuit owner** | [`0xa6add5e1448523563fa9505486a3c9698533b676`](https://www.oklink.com/xlayer/address/0xa6add5e1448523563fa9505486a3c9698533b676) |
 | **Container** | [`0x72b48a90a929339e62fd1333e3a16ae9c392933e`](https://www.oklink.com/xlayer/address/0x72b48a90a929339e62fd1333e3a16ae9c392933e) |
 | **X** | [@Khasiontape](https://x.com/Khasiontape) |
@@ -88,9 +88,14 @@ Any TapeOut app can ask circuit 14.2.101 the same questions Khasi asks, with one
 - **Reports and the Trust Chip:** anyone can report an account (one report per person; accounts younger than a day don't count). Two reports in 30 days stop the account's messages reaching inboxes and stop it asking for money; three mute its posts. Every decision is shown in **How the Trust Chip sees @name**.
 - **🧾 Request money in chat** (allowed when the Trust Chip says so): ask someone to pay you an amount in any supported token (or test token). They get a card with a one-tap **Pay** that opens the pay window already filled in. Nothing moves until they pay, from their wallet to your linked one.
 - **Wallet stays connected:** Khasi remembers the wallet you chose and reconnects it silently after a reload (no popup), until you press Disconnect.
-- **Real users only:** the sample accounts used during development have been deleted from the live site.
+- **Start here:** a 6-step guide for newcomers, pinned in the menu and on Home.
+- **Founding 50 and invite links:** the first 50 accounts get a numbered Founding badge; every user has an invite link, and a board shows the top inviters. Live numbers (people, posts, messages, follows, wallets, invites, pot claims read from X Layer) at `/api/stats`.
+- **Change your username** in Settings, once every 30 days; posts, followers and badges stay.
 
 ### TapeOut (X Layer)
+- **Get a circuit:** **Explore TapeOut → Get a circuit** makes a one-gate TapeOut circuit in your own wallet (buy 1 NAND transistor, tape out; about 0.002 OKB, two approvals), links it to your profile and sends you to the pot. A wallet that already owns circuits is never sold another by accident.
+- **Free first circuit, decided by the Gift Chip 21.2.101:** a circuit built with TapeOut's REF element from Khasi's membership chip and Trust Chip, plus 13 NAND gates. When its GIFT output says yes (the Trust Chip lets you reach inboxes, you own no circuit, your account is at least a day old), Khasi's gift wallet sends you one of its stock circuits and a little OKB for your first pot claim. One per person and per wallet; demo accounts excluded; the server signs with a key held only as a Cloudflare secret.
+- **Community Pot:** an ownerless OKB pot that only chip 13.2.101 can pay out of (see above).
 - **Membership by circuit:** member (1+ circuits) and VIP (3+) are decided by **13.2.101**, the Khasi Membership circuit: 23 NAND gates in TAP-02 netlist format.
   - Before using an answer, Khasi checks that the circuit's stored netlist is byte for byte `MEMBERSHIP_NETLIST` (`src/membership.js`), then calls the processor's `eval()` at a pinned block.
   - If that read fails, the same netlist is evaluated locally, and the status page says which ran.
@@ -156,7 +161,7 @@ Evidence: `deployments/xlayer-mainnet-checks.json`.
 
 ```
 npm ci
-npm test               # 72 unit tests + TapeKit TAP-10 vectors + the circuit against TAP-02's reference (offline)
+npm test               # 75 unit tests + TapeKit TAP-10 vectors + the circuit against TAP-02's reference (offline)
 npm run test:mainnet   # read-only checks against X Layer mainnet
 npm run build          # DeWEB edition, Cloudflare Worker and browser bundle
 npm run dev            # local preview on :3000 (in-memory SQLite stand-in for D1)
