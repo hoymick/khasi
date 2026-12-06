@@ -1051,6 +1051,15 @@ function payDialog(other, info, done, prefill = null) {
       if (test) await testnetOK(); else await chainOK();
       const tx = token.address ? { from: address, to: token.address, data: '0xa9059cbb' + word32(info.payTo) + word32(amount) } : { from: address, to: info.payTo, value: '0x' + amount.toString(16) };
       status('Checking your balance…');
+      // Say exactly what's missing: the token itself, or OKB for gas.
+      const nodes = test ? TESTNET_NODES : undefined;
+      const fmt = (v, d) => (Number(v) / 10 ** d).toLocaleString(undefined, { maximumFractionDigits: 6 });
+      const gasBal = BigInt(await xlayerCall('eth_getBalance', [address, 'latest'], nodes));
+      if (token.address) {
+        const have = BigInt(await xlayerCall('eth_call', [{ to: token.address, data: '0x70a08231' + word32(address) }, 'latest'], nodes));
+        if (have < amount) throw Error(test ? `Your wallet has ${fmt(have, token.decimals)} test ${token.symbol}. Get free test USDC at faucet.circle.com (choose X Layer Testnet and paste ${short(address)}), then try again.` : `Your wallet has ${fmt(have, token.decimals)} ${token.symbol} on X Layer, less than ${f.elements.amount.value}.`);
+      } else if (gasBal < amount) throw Error(`Your wallet has ${fmt(gasBal, 18)} ${test ? 'test ' : ''}OKB, less than ${f.elements.amount.value}.${test ? ' Get free test OKB from the X Layer faucet.' : ''}`);
+      if (gasBal === 0n) throw Error(test ? 'Your wallet needs a little test OKB for gas. Get it free from the X Layer faucet.' : 'Your wallet needs a little OKB on X Layer for gas.');
       try { await xlayerCall('eth_call', [tx, 'latest'], test ? TESTNET_NODES : undefined); }
       catch { throw Error(test ? `X Layer testnet says this would fail. Get free test OKB from the faucet, then try again.` : `X Layer says this would fail. Check that you have ${f.elements.amount.value} ${token.symbol} plus a little OKB for gas.`); }
       status('Confirm the payment in your wallet…');
