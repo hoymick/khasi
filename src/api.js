@@ -238,7 +238,7 @@ export async function handleApi(request, env) {
       if (password.toLowerCase().includes(username.toLowerCase())) fail(400, 'Your password must not contain your username.');
       if (String(b.confirm ?? '') !== password) fail(400, 'Passwords don’t match.');
       const displayName = cleanText(b.displayName || username, LIMITS.displayName, { multiline: false, field: 'Display name' }) || username;
-      if (!(await allow(db, 'register:' + ip, 10, 3600))) fail(429, 'Too many sign-ups from this network. Try again later.');
+      if (!(await allow(db, 'register:' + ip, 30, 3600))) fail(429, 'Too many sign-ups from this network. Try again later.');
       if (await userByName(db, username)) fail(409, 'That username is taken.');
       const { hash, salt, iterations } = await hashPassword(password);
       let row;
