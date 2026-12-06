@@ -20,7 +20,7 @@ Built for **X Layer TapeOut Accelerate** (Build X Series).
 2. **Join:** open https://khasi.hoymick240.workers.dev, tap **Create new account**, pick a username and password. No wallet.
 3. **See a chip decide:** open any profile, e.g. [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi), and tap **How the Trust Chip sees @sisi**. Every input Khasi feeds the chip, every answer, and whether X Layer decided it.
 4. **Feel it:** message someone. The Trust Chip decides whether it lands in their inbox or their **Requests**. A brand-new account can't ask strangers for money until the chip says so.
-5. **See a chip pay money:** open **Explore → [Community Pot](https://khasi.hoymick240.workers.dev/#pot)**. An ownerless OKB pot on X Layer that only chip 13.2.101 can pay out of; its [first claim](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b) was decided by the chip.
+5. **See a chip pay money:** open **Explore → [Community Pot](https://khasi.hoymick240.workers.dev/#pot)**. An ownerless OKB pot on X Layer that only chip 13.2.101 can pay out of; two wallets have been paid so far, each decided by the chip ([first](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b), [second](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6)). No circuit yet? **Explore TapeOut → Get a circuit** makes one in two approvals, about 0.002 OKB.
 6. **New users:** [Start here](https://khasi.hoymick240.workers.dev/#start) walks anyone through Khasi in 6 steps.
 7. **See the live numbers:** [Founding 50](https://khasi.hoymick240.workers.dev/#founders) shows people, posts, messages, invites and pot claims, read live from Khasi's database and X Layer's event log ([`/api/stats`](https://khasi.hoymick240.workers.dev/api/stats)).
 8. **Check the chain:** the Trust Chip **14.2.101**, the membership chip **13.2.101** and its onchain edition [13-2-101.tapekit.org](https://13-2-101.tapekit.org); every transaction is listed under [Onchain proof](#onchain-proof-x-layer-mainnet).
@@ -54,6 +54,7 @@ So a TapeOut circuit decides who gets paid. Khasi's server and the Khasi team ca
 | Seeded with 0.003 OKB | [`0x5914f133…`](https://www.oklink.com/xlayer/tx/0x5914f133b8d8615e90c3559d98dda8d5dc7957afbb9480b6ff2da2f6a48c837c) |
 | Payout | a member gets 0.00006 OKB, a VIP 0.00015 OKB (2% / 5% of the pot) |
 | **First claim, decided by chip 13.2.101** | [`0x7abb7cbe…`](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b), block 77,768,536: 2 circuits counted, chip said MEMBER, pot paid 0.00006 OKB. The `Claimed` event records the circuits, the chip's answer and the amount. |
+| **Second claim, a second wallet** | [`0xf13eda9a…`](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6), block 77,773,617: Khasi's official account [@Khasiontape](https://khasi.hoymick240.workers.dev/#u=Khasiontape) (wallet [`0xa168…c4c8`](https://www.oklink.com/xlayer/address/0xa1685e3c2a08adbce6015e2eaa1d27d6f6c5c4c8)) made its circuits with the in-app **Get a circuit** page (1 NAND, about 0.002 OKB each; it now holds 15–19.2.101), then claimed: chip said MEMBER, pot paid 0.0000588 OKB. |
 
 ## Use the Trust Chip in your own app
 
