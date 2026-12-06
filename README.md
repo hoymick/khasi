@@ -33,6 +33,21 @@ Both chips are taped out on Genesis CPU X (processor `0x73153e5fd2acac604d49d6ca
 
  The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 
+
+## Community Pot: the chip controls real money
+
+[`pot/KhasiPot.sol`](pot/KhasiPot.sol) is a contract on X Layer that holds OKB and has **no owner**. Anyone can fund it. The only way money leaves is `claim()`, which:
+
+1. checks with the TapeOut factory that each circuit you list is a real processor's circuit and that you own it,
+2. asks Khasi's membership chip **13.2.101** (`eval(13, count)`) whether you are a MEMBER or a VIP,
+3. pays 2% of the pot to a member or 5% to a VIP, once per wallet per week, with each circuit counted once per week.
+
+So a TapeOut circuit decides who gets paid. Khasi's server and the Khasi team can't change the decision. Open it in the app at **Explore → Community Pot** (`#pot`). Deploy page: `/launch-pot`.
+
+## Use the Trust Chip in your own app
+
+Any TapeOut app can ask circuit 14.2.101 the same questions Khasi asks, with one `eth_call` and no key: see [docs/TRUST-CHIP.md](docs/TRUST-CHIP.md).
+
 ## Features
 
 ### Social (Khasi server, Cloudflare D1)

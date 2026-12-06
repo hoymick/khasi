@@ -440,3 +440,8 @@ footer{display:none}
 .trust-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.trust-grid>div{background:#191919;border:1px solid #333;border-radius:10px;padding:10px 12px}.trust-grid small{display:block;color:#888;font-size:11px}.trust-grid b{font-size:15px}
 .trust-points{margin:14px 0 8px;font-size:14px}.trust-points b{color:var(--lime);font-size:18px}
 .trust-out{display:grid;gap:6px;font-size:14px}.trust-out>div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #2a2a2a;padding:6px 0}.trust-out .ok{color:var(--lime)}.trust-out .no{color:#ffb86b}
+
+/* Community Pot */
+.pot-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}.pot-stats>div{background:#141417;border:1px solid #2a2a30;border-radius:14px;padding:14px 16px}.pot-stats small{display:block;color:#999;font-size:12px}.pot-stats b{font-size:20px;font-family:var(--display, inherit)}
+.pot-page .form-panel{margin-bottom:12px}.pot-page h3{margin:0 0 6px}.pot-fund{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.pot-fund input{width:130px}
+@media(max-width:600px){.pot-stats{grid-template-columns:1fr}}

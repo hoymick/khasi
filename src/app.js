@@ -15,6 +15,7 @@ const FULL_APP = 'https://khasi.hoymick240.workers.dev/';
 // the launch page, from <meta name="khasi-circuit"> (the launch page fills it in before upload).
 const metaCircuit = (() => { try { const c = document.querySelector('meta[name="khasi-circuit"]')?.content; return c ? readMembershipCircuit(JSON.parse(c)) : null; } catch { return null; } })();
 const MEMBERSHIP_CIRCUIT = (typeof KHASI_MEMBERSHIP_CIRCUIT !== 'undefined' && KHASI_MEMBERSHIP_CIRCUIT) || metaCircuit;
+const POT = (typeof KHASI_POT !== 'undefined' && KHASI_POT) || null;
 const khasi = createKhasi({ acceptHubs: ACCEPT_HUBS, membershipCircuit: MEMBERSHIP_CIRCUIT });
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -702,7 +703,7 @@ function leftbarHTML() {
   const t = me.tapeout;
   const item = (view, icon, label, cls = '') => `<button class="lb-item ${cls}" data-view="${view}"><span class="lb-icon">${icon}</span>${label}</button>`;
   return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${face(me)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
-    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread + dmRequests ? ` <b class="badge count">${unread + dmRequests}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
+    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread + dmRequests ? ` <b class="badge count">${unread + dmRequests}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('pot', '🫙', 'Community Pot')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
     <hr><h4>Communities</h4>${SPACES.map((sp) => `<button class="lb-item" data-space="${sp.slug}"><span class="lb-icon space-mini" style="--h:${sp.hue}">${sp.emoji}</span>${esc(sp.name)}</button>`).join('')}
     <hr><h4>Your TapeOut</h4>${t?.circuit ? `<button class="lb-item" data-tape="${esc(t.circuit.name)}"><span class="lb-icon chip-icon">⛓</span>${esc(t.circuit.label)}</button>` : ''}${t ? item('lounge', '🌙', 'Onchain VIP Lounge') + item('inbox', '📮', 'Circuit inbox') : item('settings', '🔗', 'Link your TapeOut wallet')}
     <p class="lb-foot"><button class="textlink" id="about">About Khasi</button> · <a class="textlink" href="https://github.com/TapeOutProtocol/TapeKit" target="_blank" rel="noopener">Built on TapeKit</a> · X Layer</p>`;
@@ -903,12 +904,13 @@ function parseUnits(text, decimals) {
   return v;
 }
 const word32 = (v) => BigInt(v).toString(16).padStart(64, '0');
+const formatOKB = (wei) => { const s = (Number(wei) / 1e18).toFixed(6).replace(/0+$/, '').replace(/\.$/, ''); return (s === '0' && wei > 0n ? '<0.000001' : s) + ' OKB'; };
 async function xlayerCall(method, params, nodes = ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com']) {
   for (const url of nodes) {
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
       const j = await r.json();
-      if (j.error) { const e = Error(j.error.message || 'reverted'); e.rpc = true; throw e; }
+      if (j.error) { const e = Error(j.error.message || 'reverted'); e.rpc = true; e.data = j.error.data; throw e; }
       return j.result;
     } catch (e) { if (e.rpc) throw e; }
   }
@@ -1293,6 +1295,72 @@ async function circuitsTab(cpu, version, from = 1) {
   } catch (e) { if (version === routeID) $('#circ-grid').innerHTML = `<div class="info-box">${esc(errorText(e))}</div>`; }
 }
 
+// The Community Pot: OKB on X Layer that only chip 13.2.101 can pay out of. All reads and writes go
+// straight to X Layer from the browser; Khasi's server is not involved.
+const POT_ERRORS = { '0x5ac50c78': 'One of those circuits isn’t owned by this wallet.', '0x4702834f': 'One of your circuits was already counted in a claim this week.', '0x646cf558': 'This wallet already claimed this week. Come back next week.', '0x1f127ce4': 'The chip says you’re not a member yet: you need at least one TapeOut circuit.', '0x969bf728': 'The pot is empty right now.', '0x395919fd': 'No circuits found for this wallet.', '0x050f51cc': 'One processor wasn’t a TapeOut processor.' };
+const potError = (e) => { const d = String(e?.data?.data || e?.data || e?.message || ''); const k = Object.keys(POT_ERRORS).find((x) => d.includes(x.slice(2))); return k ? POT_ERRORS[k] : (e?.message || 'X Layer says this would fail.'); };
+async function potPage(version) {
+  app.innerHTML = `<section class="page pot-page"><div class="eyebrow">ON X LAYER · DECIDED BY CHIP 13.2.101</div><h1>The Community <span class="lime">Pot</span></h1>
+    <p class="page-intro">A pot of OKB that only Khasi’s membership chip can pay out of. Anyone can fund it. Members claim 2% a week, VIPs 5%. To claim, the pot checks your TapeOut circuits on X Layer and asks chip 13.2.101. No owner, no admin: nobody can take the money out except through the chip.</p>
+    <div id="pot-body"><p class="page-intro">Reading the pot from X Layer…</p></div></section>`;
+  if (!POT) { $('#pot-body').innerHTML = '<div class="empty"><h3>Launching soon.</h3><p>The pot contract is being deployed on X Layer.</p></div>'; return; }
+  const W = (h, i) => BigInt('0x' + h.slice(2 + i * 64, 2 + (i + 1) * 64));
+  const [bal, mShare, vShare, ep] = await Promise.all([xlayerCall('eth_getBalance', [POT, 'latest']), xlayerCall('eth_call', [{ to: POT, data: '0xaae7df4a' + word32(0) }, 'latest']), xlayerCall('eth_call', [{ to: POT, data: '0xaae7df4a' + word32(1) }, 'latest']), xlayerCall('eth_call', [{ to: POT, data: '0x900cf0cf' }, 'latest'])]);
+  if (version !== routeID) return;
+  const okb = (v) => formatOKB(BigInt(v));
+  $('#pot-body').innerHTML = `<div class="pot-stats"><div><small>In the pot</small><b>${okb(bal)}</b></div><div><small>A MEMBER claims</small><b>${okb(W(mShare, 0))}</b></div><div><small>A VIP claims</small><b>${okb(W(vShare, 0))}</b></div></div>
+    <div class="form-panel" id="pot-me"><h3>Your claim</h3><p id="pot-status">${me?.wallet ? 'Checking your circuits on X Layer…' : 'Link your wallet in Settings, then connect it here to claim.'}</p><button class="btn" id="pot-claim">Claim from the pot</button></div>
+    <div class="form-panel"><h3>Fund the pot</h3><p class="service-note">Anyone can add OKB. It can only leave through the chip.</p><div class="pot-fund"><input id="pot-amt" inputmode="decimal" value="0.001"> <span>OKB</span> <button class="btn secondary" id="pot-fund">Add to the pot</button></div><p id="pot-fund-status" class="service-note"></p></div>
+    <p class="service-note">Contract <a class="textlink" href="https://www.oklink.com/xlayer/address/${POT}" target="_blank" rel="noopener">${short(POT)} ↗</a> · source <a class="textlink" href="https://github.com/hoymick/khasi/blob/main/pot/KhasiPot.sol" target="_blank" rel="noopener">pot/KhasiPot.sol ↗</a> · week ${W(ep, 0)} · one claim per wallet per week; each circuit counts once a week.</p>`;
+  const who = me?.wallet;
+  if (who) {
+    try {
+      const [m, last] = await Promise.all([khasi.membership(who, { fresh: true }), xlayerCall('eth_call', [{ to: POT, data: '0x928d08c0' + word32(who) }, 'latest'])]);
+      if (version !== routeID) return;
+      const claimed = W(last, 0) === W(ep, 0) + 1n;
+      $('#pot-status').innerHTML = `Your linked wallet ${short(who)} holds <b>${m.count}</b> TapeOut circuit(s). Chip 13.2.101 says: <b class="${m.member ? 'lime' : ''}">${m.vip ? 'VIP ✦' : m.member ? 'MEMBER' : 'not a member yet'}</b>.${claimed ? ' <b>You already claimed this week.</b>' : m.member ? ` You can claim <b>${okb(W(m.vip ? vShare : mShare, 0))}</b>.` : ' Get a TapeOut circuit to join.'}`;
+      $('#pot-claim').disabled = claimed || !m.member;
+    } catch { $('#pot-status').textContent = 'X Layer didn’t answer. Try again in a moment.'; }
+  }
+  const send = async (tx, el) => {
+    await chainOK();
+    el.textContent = 'Checking on X Layer first…';
+    try { await xlayerCall('eth_call', [tx, 'latest']); } catch (e) { throw Error(potError(e)); }
+    el.textContent = 'Confirm in your wallet…';
+    const hash = await injected.request({ method: 'eth_sendTransaction', params: [tx] });
+    el.innerHTML = `Sent <a class="textlink" href="https://www.oklink.com/xlayer/tx/${hash}" target="_blank" rel="noopener">${hash.slice(0, 10)}… ↗</a>. Waiting for X Layer…`;
+    for (let i = 0; i < 90; i++) { await new Promise((r) => setTimeout(r, 2000)); const rc = await xlayerCall('eth_getTransactionReceipt', [hash]).catch(() => null); if (rc) { if (rc.status !== '0x1') throw Error('It failed on X Layer. Only gas was spent.'); return { hash, rc }; } }
+    throw Error('Still confirming: ' + hash);
+  };
+  $('#pot-claim').onclick = async () => {
+    const el = $('#pot-status'), btn = $('#pot-claim'); btn.disabled = true;
+    try {
+      if (!address) { el.textContent = 'Connect your wallet, then press Claim again.'; walletOptions(); return; }
+      el.textContent = 'Finding your circuits on X Layer…';
+      const m = await khasi.membership(address, { fresh: true });
+      const list = (await khasi.findCircuits(address, m)).slice(0, 64);
+      if (!list.length) throw Error('No TapeOut circuits found in this wallet.');
+      const arr = (v) => word32(v.length) + v.map((x) => word32(x)).join('');
+      const data = '0x1397e91c' + word32(0x40) + word32(0x40 + 32 * (list.length + 1)) + arr(list.map((c) => c.cpu)) + arr(list.map((c) => c.tokenId));
+      const { hash, rc } = await send({ from: address, to: POT, data }, el);
+      const log = rc.logs.find((l) => l.topics[0] === '0x08ab0708d78a71006153c62d0954be84882dff52e76e8f4403bba4095c16a7cb');
+      const amount = log ? BigInt('0x' + log.data.slice(2 + 64 * 2, 2 + 64 * 3)) : 0n;
+      el.innerHTML = `<b class="lime">Claimed ${formatOKB(amount)}</b> with ${list.length} circuit(s), decided by chip 13.2.101 on X Layer. <a class="textlink" href="https://www.oklink.com/xlayer/tx/${hash}" target="_blank" rel="noopener">See it ↗</a>`;
+      toast(`Claimed ${formatOKB(amount)} from the Community Pot.`);
+    } catch (e) { el.textContent = e.message || String(e); btn.disabled = false; }
+  };
+  $('#pot-fund').onclick = async () => {
+    const el = $('#pot-fund-status');
+    try {
+      if (!address) { el.textContent = 'Connect your wallet, then press the button again.'; walletOptions(); return; }
+      const v = parseUnits($('#pot-amt').value, 18);
+      if (v <= 0n) throw Error('Enter an amount like 0.001.');
+      await send({ from: address, to: POT, data: '0xb60d4288', value: '0x' + v.toString(16) }, el);
+      el.innerHTML = '<b class="lime">Thank you! The pot grew.</b>'; setTimeout(() => route(), 1500);
+    } catch (e) { el.textContent = e.message || String(e); }
+  };
+}
+
 async function statusPage(version) {
   app.innerHTML = `<section class="page narrow">${onchainTabs('status')}<div class="eyebrow"><span class="small-dot"></span> TAPEOUT STATUS · LIVE FROM X LAYER</div><h1>Is TapeOut <em>safe</em> right now?</h1><p class="page-intro">Khasi checks TapeOut’s contracts on X Layer against TAP-10, the TapeOut spec, every time you open this page. Reads must agree across independent node operators (OKX and dRPC).</p><div id="status" class="status-grid"><p class="page-intro">Reading contracts…</p></div></section>`;
   bind();
@@ -1368,7 +1436,7 @@ async function route() {
   if (!meLoaded) await loadMe();
   if (version !== routeID) return;
   const view = hash.split('=')[0];
-  const section = { communities: 'communities', c: 'communities', square: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
+  const section = { communities: 'communities', c: 'communities', square: 'explore', pot: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
   $$('nav .nav').forEach((b) => b.classList.toggle('active', b.dataset.view === section || (section === 'me' && b.dataset.view === 'me')));
   layout(view, version);
   try {
@@ -1389,6 +1457,7 @@ async function route() {
     else if (hash === 'explore') await explorePage(version);
     else if (hash.startsWith('cpu=')) await processorPage(hash.slice(4), version);
     else if (hash === 'status') await statusPage(version);
+    else if (hash === 'pot') await potPage(version);
     else if (hash === 'me') navigate(me ? 'u=' + me.username : 'login');
     else if (hash === 'feed-following' || hash === 'feed-vip') { sessionStorage.setItem('khasi-tab', hash.slice(5)); navigate('home'); }
     else await homePage(version);
