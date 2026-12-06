@@ -71,3 +71,16 @@ test('unsupported permission repair falls back to standard account authorization
  p.request=args=>{if(args.method==='wallet_requestPermissions'){const e=Error('Unsupported');e.code=4200;return Promise.reject(e)}return original(args)};
  await s.reauthorize();assert.equal(s.snapshot().address,A);
 });
+
+test('disconnect revokes the site permission, and an explicit connect asks the wallet to pick an account', async () => {
+  const calls = [];
+  let accounts = ['0x1111111111111111111111111111111111111111'];
+  const p = { request: async ({ method }) => { calls.push(method); if (method === 'wallet_requestPermissions') { accounts = ['0x2222222222222222222222222222222222222222']; return [{}]; } if (method === 'eth_requestAccounts' || method === 'eth_accounts') return accounts; if (method === 'wallet_revokePermissions') return null; throw Object.assign(Error('no'), { code: -32601 }); }, on() {}, removeListener() {} };
+  const s = createWalletSession({ isAddress: (a) => /^0x[0-9a-f]{40}$/i.test(a), getAddress: (a) => a.toLowerCase() });
+  assert.equal((await s.connect(p)).address, '0x1111111111111111111111111111111111111111');
+  s.disconnect();
+  assert.ok(calls.includes('wallet_revokePermissions'));
+  const again = await s.connect(p, { renew: true });
+  assert.ok(calls.includes('wallet_requestPermissions'));
+  assert.equal(again.address, '0x2222222222222222222222222222222222222222');
+});

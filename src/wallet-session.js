@@ -48,6 +48,9 @@ export function createWalletSession({isAddress,getAddress,onChange=()=>{}}){
   }
   // Silent reconnect after a reload: pick the remembered wallet and read eth_accounts only. Never prompts.
   function restore(next){if(!next||typeof next.request!=='function')return Promise.resolve(snapshot());if(provider!==next)choose(next);return refresh();}
-  function disconnect(){detach();epoch++;revision++;pending=null;provider=null;address=null;status='disconnected';emit('local-disconnect');}
+  // Disconnect also asks the wallet to forget Khasi's permission, so the next connect shows the account picker
+  // instead of silently handing back the old account. Wallets without wallet_revokePermissions just ignore it.
+  function disconnect(){const old=provider;detach();epoch++;revision++;pending=null;provider=null;address=null;status='disconnected';emit('local-disconnect');
+    try{const r=old?.request?.({method:'wallet_revokePermissions',params:[{eth_accounts:{}}]});if(r&&r.catch)r.catch(()=>{});}catch{}}
   return{connect,refresh,restore,disconnect,snapshot,reauthorize:()=>provider?connect(provider,{renew:true}):Promise.reject(Error('Connect a wallet first.'))};
 }

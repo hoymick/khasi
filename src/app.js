@@ -227,7 +227,7 @@ function renderWalletPicker() {
       const provider = opts[Number(b.dataset.provider)]?.provider;
       $$('[data-provider]').forEach((x) => { x.disabled = true; });
       $('#wallet-connect-status').textContent = 'Check your wallet to finish connecting…';
-      try { const s = await walletSession.connect(provider); if (s.address) { store.set('khasi-wallet', walletKey(opts[Number(b.dataset.provider)])); walletPickerOpen = false; if (dialog.open) dialog.close(); toast('Wallet connected. Checking your circuits…'); } }
+      try { const s = await walletSession.connect(provider, { renew: true }); if (s.address) { store.set('khasi-wallet', walletKey(opts[Number(b.dataset.provider)])); walletPickerOpen = false; if (dialog.open) dialog.close(); toast('Wallet connected. Checking your circuits…'); } }
       catch (e) { const m = errorText(e); toast(m); if ($('#wallet-connect-status')) $('#wallet-connect-status').textContent = m; }
       finally { $$('[data-provider]').forEach((x) => { x.disabled = false; }); }
     };
