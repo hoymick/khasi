@@ -1483,7 +1483,7 @@ async function giftPanel(version) {
   const link = (h) => `<a class="textlink" href="https://www.oklink.com/xlayer/tx/${h}" target="_blank" rel="noopener">${h.slice(0, 10)}… ↗</a>`;
   const chipLink = `<a class="textlink" href="#cpu=101">${esc(g.chip.name)}</a>`;
   const head = `<div class="eyebrow">FREE · DECIDED ONCHAIN BY THE KHASI GIFT CHIP ${esc(g.chip.name)}</div><h3>Your first circuit, free from Khasi</h3><p class="service-note">The Gift Chip ${chipLink} is a circuit made of Khasi’s two chips: it includes the membership chip 13.2.101 and the Trust Chip 14.2.101. It says yes when the Trust Chip would let you reach inboxes and you don’t own a circuit yet. ${g.stockLeft} left.</p>`;
-  if (g.given) { el.innerHTML = head + `<p><b class="lime">✓ You received ${esc(g.given.circuit)}.</b> Circuit ${link(g.given.tx)}${g.given.gasTx ? ` · gas for your first claim ${link(g.given.gasTx)}` : ''}</p><button class="btn" data-view="pot">Claim from the Community Pot →</button>`; bind(); return; }
+  if (g.given) { el.innerHTML = head + `<p><b class="lime">✓ You received ${esc(g.given.circuit)}.</b> Circuit ${link(g.given.tx)}</p><p class="service-note">To claim from the Community Pot, keep a little OKB of your own on X Layer for the fee (0.0001 OKB is plenty). Khasi gifts the circuit only.</p><button class="btn" data-view="pot">Claim from the Community Pot →</button>`; bind(); return; }
   if (!me) { el.innerHTML = head + '<button class="btn" data-view="register">Sign up to get yours</button>'; bind(); return; }
   const d = g.decision;
   el.innerHTML = head + (d ? `<p>The Gift Chip says: <b class="${d.gift ? 'lime' : ''}">${d.gift ? 'YES, it’s yours' : 'NOT YET'}</b>${d.by?.onchain ? ' <span class="handle">(decided on X Layer)</span>' : ''}</p>` : '') + (g.why ? `<p class="service-note">${esc(g.why)}</p>` : '') + `<button class="btn" id="gift-go" ${d?.gift && g.stockLeft ? '' : 'disabled'}>Get my free circuit</button><p class="service-note" id="gift-status"></p>`;
@@ -1491,7 +1491,7 @@ async function giftPanel(version) {
     const b = $('#gift-go'); b.disabled = true; $('#gift-status').textContent = 'Asking the Gift Chip on X Layer and sending your circuit…';
     try {
       const r = await api('POST', '/api/gift');
-      el.innerHTML = head + `<p><b class="lime">✓ ${esc(r.given.circuit)} is on its way to your wallet.</b> Circuit ${link(r.given.tx)}${r.given.gasTx ? ` · a little OKB for gas ${link(r.given.gasTx)}` : ''}</p><p class="service-note">It takes a few seconds to land. Then claim from the pot.</p><button class="btn" data-view="pot">Claim from the Community Pot →</button>`;
+      el.innerHTML = head + `<p><b class="lime">✓ ${esc(r.given.circuit)} is on its way to your wallet.</b> Circuit ${link(r.given.tx)}</p><p class="service-note">It takes a few seconds to land. Then claim from the pot.</p><p class="service-note">To claim from the Community Pot, keep a little OKB of your own on X Layer for the fee (0.0001 OKB is plenty). Khasi gifts the circuit only.</p><button class="btn" data-view="pot">Claim from the Community Pot →</button>`;
       bind(); toast('Your free circuit is on its way!');
       setTimeout(() => api('POST', '/api/wallet/refresh').then((x) => { me = x.user; }).catch(() => {}), 8000);
     } catch (e) {

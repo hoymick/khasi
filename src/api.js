@@ -317,10 +317,10 @@ export async function handleApi(request, env) {
         await db.prepare('UPDATE gift_stock SET given_to = NULL, wallet = NULL, given_at = NULL WHERE circuit_id = ?').bind(pick.circuit_id).run();
         fail(502, 'Sending your circuit failed on X Layer. Nothing was used up; try again.');
       }
-      let gasTx = null;
-      try { gasTx = await giftSend(env, db, { to: me.wallet, gas: 21000n, value: GIFT_GAS_WEI }); } catch {}
-      await db.prepare('UPDATE gift_stock SET tx = ?, gas_tx = ? WHERE circuit_id = ?').bind(tx, gasTx, pick.circuit_id).run();
-      return json({ ...out, given: { circuit: `${pick.circuit_id}.2.101`, tx, gasTx, wallet: me.wallet } });
+      // Only the circuit is gifted. Khasi sends no OKB: anything the person does onchain next
+      // (a pot claim, a payment) is paid from their own wallet, so it counts as their own use.
+      await db.prepare('UPDATE gift_stock SET tx = ? WHERE circuit_id = ?').bind(tx, pick.circuit_id).run();
+      return json({ ...out, given: { circuit: `${pick.circuit_id}.2.101`, tx, wallet: me.wallet } });
     }
     if (path === '/api/register' && method === 'POST') {
       const b = await readBody(request);

@@ -613,10 +613,9 @@ test('free first circuit: the Gift Chip decides, one per person and wallet, stoc
   const r = await amy.post('/api/gift');
   assert.equal(r.status, 200);
   assert.equal(r.data.given.circuit, '30.2.101');
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 1); // only the circuit: Khasi sends no OKB with a gift
   assert.equal(sent[0].to, env.giftCircuit.processor);
   assert.ok(sent[0].data.startsWith('0x23b872dd') && sent[0].data.includes(W.slice(2)) && sent[0].data.endsWith((30).toString(16).padStart(64, '0')));
-  assert.equal(sent[1].to, W); assert.equal(sent[1].value, GIFT_GAS_WEI);
   assert.equal((await amy.post('/api/gift')).status, 409);
   assert.equal((await amy.get('/api/gift')).data.stockLeft, 1);
   // someone whose wallet already owns a circuit is turned away by the onchain check
@@ -628,7 +627,7 @@ test('free first circuit: the Gift Chip decides, one per person and wallet, stoc
   held = 1;
   const h = await bo.post('/api/gift');
   assert.equal(h.status, 403); assert.match(h.data.error, /already owns/);
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 1);
 });
 
 test('stats count only counted accounts and what they did, so the numbers agree with each other', async () => {
@@ -657,7 +656,7 @@ test('free circuit: a missed X Layer read is retried instead of failing the gift
   await a.post('/api/posts', { body: 'hi' });
   for (let i = 0; i < 5; i++) { const f = client(env); await f.post('/api/register', { username: 'rfan_' + i, password: 'correct horse' }, { ip: '7.7.7.' + (i + 1) }); await f.post('/api/users/retry_me/follow'); }
   const r = await a.post('/api/gift');
-  assert.equal(r.status, 200); assert.equal(r.data.given.circuit, '40.2.101'); assert.equal(sent.length, 2);
+  assert.equal(r.status, 200); assert.equal(r.data.given.circuit, '40.2.101'); assert.equal(sent.length, 1);
 });
 
 test('chats show Seen and "is typing"', async () => {
