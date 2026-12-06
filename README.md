@@ -42,7 +42,14 @@ Both chips are taped out on Genesis CPU X (processor `0x73153e5fd2acac604d49d6ca
 2. asks Khasi's membership chip **13.2.101** (`eval(13, count)`) whether you are a MEMBER or a VIP,
 3. pays 2% of the pot to a member or 5% to a VIP, once per wallet per week, with each circuit counted once per week.
 
-So a TapeOut circuit decides who gets paid. Khasi's server and the Khasi team can't change the decision. Open it in the app at **Explore → Community Pot** (`#pot`). Deploy page: `/launch-pot`.
+So a TapeOut circuit decides who gets paid. Khasi's server and the Khasi team can't change the decision. Open it in the app at **Explore → Community Pot** (`#pot`).
+
+| Pot onchain | |
+|---|---|
+| Contract | [`0x89648128c46f4984140f0dd75d330c030c6b11e2`](https://www.oklink.com/xlayer/address/0x89648128c46f4984140f0dd75d330c030c6b11e2) |
+| Deployed | [`0x2fdbb285…`](https://www.oklink.com/xlayer/tx/0x2fdbb28500a56c44357ea52910f9cee6021a31fb345da613adcc98a47a5be183), block 77,768,370 |
+| Seeded with 0.003 OKB | [`0x5914f133…`](https://www.oklink.com/xlayer/tx/0x5914f133b8d8615e90c3559d98dda8d5dc7957afbb9480b6ff2da2f6a48c837c) |
+| Payout | a member gets 0.00006 OKB, a VIP 0.00015 OKB (2% / 5% of the pot) |
 
 ## Use the Trust Chip in your own app
 

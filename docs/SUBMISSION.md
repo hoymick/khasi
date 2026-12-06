@@ -124,3 +124,8 @@ No billing exists yet, and no revenue or user numbers are claimed.
 ## Sample content
 
 The 6 sample accounts used during development (grey **Demo** tag) were deleted from the live site on 5 December 2026, together with their posts, likes and follows. Every account on Khasi now is a real user. No user numbers are claimed as traction.
+
+
+## Community Pot (added 6 Dec)
+
+An ownerless OKB pot on X Layer that only chip 13.2.101 can pay out of: [`0x89648128c46f4984140f0dd75d330c030c6b11e2`](https://www.oklink.com/xlayer/address/0x89648128c46f4984140f0dd75d330c030c6b11e2). Deploy [`0x2fdbb285…`](https://www.oklink.com/xlayer/tx/0x2fdbb28500a56c44357ea52910f9cee6021a31fb345da613adcc98a47a5be183), seed [`0x5914f133…`](https://www.oklink.com/xlayer/tx/0x5914f133b8d8615e90c3559d98dda8d5dc7957afbb9480b6ff2da2f6a48c837c). Source: `pot/KhasiPot.sol`. Public Trust Chip guide: `docs/TRUST-CHIP.md`.
