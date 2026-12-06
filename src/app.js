@@ -1326,6 +1326,8 @@ async function potPage(version) {
     await chainOK();
     el.textContent = 'Checking on X Layer first…';
     try { await xlayerCall('eth_call', [tx, 'latest']); } catch (e) { throw Error(potError(e)); }
+    const gas = BigInt(await xlayerCall('eth_estimateGas', [tx])), price = BigInt(await xlayerCall('eth_gasPrice', []));
+    tx = { ...tx, gas: '0x' + (gas * 13n / 10n).toString(16), gasPrice: '0x' + (price * 12n / 10n).toString(16) };
     el.textContent = 'Confirm in your wallet…';
     const hash = await injected.request({ method: 'eth_sendTransaction', params: [tx] });
     el.innerHTML = `Sent <a class="textlink" href="https://www.oklink.com/xlayer/tx/${hash}" target="_blank" rel="noopener">${hash.slice(0, 10)}… ↗</a>. Waiting for X Layer…`;
