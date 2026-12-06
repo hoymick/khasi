@@ -519,7 +519,7 @@ const initials = (s) => esc(String(s || '?').replace(/^@/, '').slice(0, 2).toUpp
 // Avatar contents: the user's uploaded picture when they have one, otherwise their initials.
 const face = (u) => (u && u.avatar && /^\/api\/avatar\/[A-Za-z0-9_]+\?v=\d+$/.test(u.avatar) ? `<img src="${esc(u.avatar)}" alt="" loading="lazy">` : initials(u && (u.displayName || u.username)));
 // Small blue tick next to names; the profile page shows a compact "Khasi dev" label instead.
-const teamBadge = (u, full = false) => (u && u.demo ? '<b class="badge demo" title="Sample account made for the Khasi demo">Demo</b> ' : '') + (u && u.team ? (full ? '<b class="badge team" title="Built and runs Khasi">✓ Khasi dev</b> ' : '<b class="tick" title="Khasi dev" aria-label="Khasi dev">✓</b> ') : '');
+const teamBadge = (u, full = false) => (u && u.team ? (full ? '<b class="badge team" title="Built and runs Khasi">✓ Khasi dev</b> ' : '<b class="tick" title="Khasi dev" aria-label="Khasi dev">✓</b> ') : '');
 function badgesHTML(t) {
   if (!t) return '';
   return `${t.circuit ? `<button class="chip" data-tape="${esc(t.circuit.name)}" title="Verified TapeOut circuit on X Layer">⛓ ${esc(t.circuit.label)}</button>` : '<span class="chip" title="Linked TapeOut wallet">⛓ TapeOut</span>'}${t.vip ? ' <b class="badge vip">VIP</b>' : ''}`;
