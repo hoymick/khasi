@@ -24,6 +24,21 @@ Three taped-out circuits on X Layer run Khasi's rules. One controls an ownerless
 
 Built for **X Layer TapeOut Accelerate** (Build X Series).
 
+### How Khasi was built (dates from the [full commit history](https://github.com/hoymick/khasi/commits/main))
+
+Khasi was built in three stages over three weeks, not in two days. If your clone shows only recent commits, it is shallow: run `git fetch --unshallow`.
+
+| Date | What happened |
+|---|---|
+| **17 Nov** | First Khasi app on X Layer **testnet**: wallet sign-in, a funded campaign, claims with duplicate and replay protection, and the onchain DeWEB edition. |
+| **18 Nov** | Live TapeOut creator provenance read from X Layer. |
+| **26 Nov** | First hackathon release: judge demo, verification checklist and live rewards. |
+| **4 Dec** | Rebuilt as a **social app for TapeOut holders**: accounts, profiles, photos, communities, an onchain feed and `.tape` previews. |
+| **5 Dec** | **Membership chip 13.2.101 taped out on mainnet.** Chat, wallet-to-wallet payments, and test money on testnet. Trust Chip designed and tested. |
+| **6 Dec** | **Trust Chip 14.2.101** and **Gift Chip 32.2.101** taped out on mainnet. The ownerless **Community Pot** launched and paid six wallets. Rulebook and MCP tools for AI agents. |
+
+Most of the commits land on 4–6 December because that is when the app moved from testnet to the mainnet chips. Every stage above can be checked in the commit history and on X Layer.
+
 ## Judges, start here (2 minutes, no wallet)
 
 1. **Watch what's new (2:13):** https://youtu.be/g0TIXkJgJko. The original 2:40 demo: https://www.youtube.com/watch?v=Yw5-0Fuwg0g
