@@ -258,8 +258,16 @@ export async function handleApi(request, env) {
       return json({ user: selfUser(me), unread: unread.n, requests: requests.n, notifications: notes.n });
     }
     if (path === '/api/stats' && method === 'GET') {
-      const c = await db.prepare("SELECT (SELECT COUNT(*) FROM users WHERE role IS NULL OR role <> 'demo') users, (SELECT COUNT(*) FROM users WHERE wallet IS NOT NULL AND wallet <> '') wallets, (SELECT COUNT(*) FROM posts) posts, (SELECT COUNT(*) FROM messages) messages, (SELECT COUNT(*) FROM follows) follows, (SELECT COUNT(*) FROM users WHERE invited_by IS NOT NULL) invited, (SELECT COUNT(*) FROM users WHERE created_at > ?1) week").bind(now() - 7 * 86400).first();
-      const { results: top } = await db.prepare("SELECT i.username, i.display_name, COUNT(*) n FROM users u JOIN users i ON i.id = u.invited_by GROUP BY i.id ORDER BY n DESC, i.id LIMIT 10").all();
+      // Every number describes the same people: accounts that are counted (not Demo), and only what they did.
+      const c = await db.prepare(`WITH real AS (SELECT id FROM users WHERE role IS NULL OR role <> 'demo') SELECT
+        (SELECT COUNT(*) FROM real) users,
+        (SELECT COUNT(*) FROM users WHERE wallet IS NOT NULL AND wallet <> '' AND id IN (SELECT id FROM real)) wallets,
+        (SELECT COUNT(*) FROM posts WHERE deleted = 0 AND user_id IN (SELECT id FROM real)) posts,
+        (SELECT COUNT(*) FROM messages WHERE sender_id IN (SELECT id FROM real) AND recipient_id IN (SELECT id FROM real)) messages,
+        (SELECT COUNT(*) FROM follows WHERE follower_id IN (SELECT id FROM real) AND followee_id IN (SELECT id FROM real)) follows,
+        (SELECT COUNT(*) FROM users WHERE invited_by IS NOT NULL AND id IN (SELECT id FROM real)) invited,
+        (SELECT COUNT(*) FROM users WHERE created_at > ?1 AND id IN (SELECT id FROM real)) week`).bind(now() - 7 * 86400).first();
+      const { results: top } = await db.prepare("SELECT i.username, i.display_name, COUNT(*) n FROM users u JOIN users i ON i.id = u.invited_by WHERE (u.role IS NULL OR u.role <> 'demo') GROUP BY i.id ORDER BY n DESC, i.id LIMIT 10").all();
       let mine = null;
       if (me) { const r = await db.prepare('SELECT COUNT(*) n FROM users WHERE invited_by = ?').bind(me.id).first(); mine = { invites: r.n, founder: await founderNumber(db, me) }; }
       return json({ ...c, foundersLeft: Math.max(0, FOUNDERS - c.users), founders: FOUNDERS, pot: await potClaims(db), inviters: top.map((r) => ({ username: r.username, displayName: r.display_name, invites: r.n })), me: mine });

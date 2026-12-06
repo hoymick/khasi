@@ -630,3 +630,16 @@ test('free first circuit: the Gift Chip decides, one per person and wallet, stoc
   assert.equal(h.status, 403); assert.match(h.data.error, /already owns/);
   assert.equal(sent.length, 2);
 });
+
+test('stats count only counted accounts and what they did, so the numbers agree with each other', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), d = client(env);
+  await a.post('/api/register', { username: 'real_one', password: 'correct horse' }, { ip: '6.6.6.1' });
+  await b.post('/api/register', { username: 'real_two', password: 'correct horse' }, { ip: '6.6.6.2' });
+  await d.post('/api/register', { username: 'demo_one', password: 'correct horse' }, { ip: '6.6.6.3' });
+  await a.post('/api/posts', { body: 'hello' }); await d.post('/api/posts', { body: 'demo post' });
+  await a.post('/api/users/real_two/follow'); await d.post('/api/users/real_one/follow');
+  await env.DB.prepare("UPDATE users SET role = 'demo' WHERE username = 'demo_one'").run();
+  const s = (await a.get('/api/stats')).data;
+  assert.equal(s.users, 2); assert.equal(s.posts, 1); assert.equal(s.follows, 1);
+});

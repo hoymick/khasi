@@ -8,6 +8,8 @@ Three taped-out circuits on X Layer run Khasi's rules. One controls an ownerless
 
 **Rulebook:** [every chip-run rule and every change, checkable on X Layer](https://khasi.hoymick240.workers.dev/#rules) · **For AI agents:** [Khasi's chips as MCP tools](docs/MCP.md) · **Business:** [who pays and the 90-day plan](#business-and-whats-next).
 
+**Plain numbers:** [what's real so far](#whats-real-so-far-in-plain-words).
+
 **30 seconds for judges:** [watch what's new](https://youtu.be/g0TIXkJgJko) (or the [original demo](https://www.youtube.com/watch?v=Yw5-0Fuwg0g)) · open [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi) and tap **How the Trust Chip sees @sisi** (a chip decides, on X Layer, live) · open the [Community Pot](https://khasi.hoymick240.workers.dev/#pot) and its six payouts ([1](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b), [2](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6), [3](https://www.oklink.com/xlayer/tx/0x7bfd848af80186e7ff4613d107e5191df20f7b1cefb6f16ad583d0821cdfba3c), [4](https://www.oklink.com/xlayer/tx/0x55d31ad6f902e111dbbb061f1fbd2b196ef9b6aa99063100f8a513a443158358), [5](https://www.oklink.com/xlayer/tx/0xd498aa7ea827c2173e026aa42a8597e832a0497dd9578155eebcad6ea748b471), [6](https://www.oklink.com/xlayer/tx/0x8364e12f9d82b535e7c0b6da032d9c7f18802d9d43afb884c77f80b773caf83e)).
 
 | | |
@@ -45,6 +47,19 @@ All three are taped out on Genesis CPU X (processor `0x73153e5fd2acac604d49d6ca9
 
  The full write-up is in [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 
+
+## What's real so far, in plain words
+
+Khasi is an early community, and we'd rather you read the numbers from us than discover them.
+
+- **People:** 14 accounts are counted (2 of them the team's: @sisi and @Khasiontape). 48 accounts created in bursts on 6 December are marked **Demo**: they are left out of every count, cannot receive gifts and cannot appear on the invite board. A Demo account becomes a normal account only by linking a wallet with its own signature.
+- **Live numbers count only those 14:** posts, follows, messages and invites on [`/api/stats`](https://khasi.hoymick240.workers.dev/api/stats) include only what counted accounts did, so they agree with each other.
+- **Pot claims 1 and 2 were the team's own wallets,** made to prove the pot works on mainnet.
+- **Pot claims 3 to 6** (@Favour, @Zara28, @Mateo, @Amina) came from **new wallets whose only funds were Khasi's gift:** a free circuit plus 0.00002 OKB for gas. That is the point of the Gift Chip, letting someone with no OKB and no circuit take part. It also means these wallets have no other history yet, and we don't claim more than that.
+- **The chips, pot and gift stock were set up from team wallets** (listed under [Onchain proof](#onchain-proof-x-layer-mainnet)). Every decision since then is the chips', and anyone can re-check it.
+- **Invites** come from the official account's link, shared in our WhatsApp groups.
+
+What we are proud of is that every rule above is enforced by a chip anyone can read, not that the numbers are big yet.
 
 ## Community Pot: the chip controls real money
 
@@ -218,8 +233,9 @@ Joining Khasi stays free, with no wallet needed. Money comes from communities an
 ### Traction so far, all checkable on X Layer
 - **4 chips taped out**, 3 of them making live decisions (13.2.101, 14.2.101, 32.2.101), one built from the other two.
 - **70 transactions** from Khasi's wallets and members; 51 are linked one by one in [Onchain proof](#onchain-proof-x-layer-mainnet).
-- **6 wallets paid by the Community Pot**, each decided by the membership chip.
+- **6 wallets paid by the Community Pot**, each decided by the membership chip (2 of them team wallets; the other 4 newcomers funded only by Khasi's gift, see [what's real so far](#whats-real-so-far-in-plain-words)).
 - **4 free circuits given** by the Gift Chip, each followed by a pot claim.
+- **14 counted members, 7 with linked wallets**, an early community; we count only accounts that aren't Demo.
 - **The only social app** in X Layer TapeOut Accelerate.
 
 ### The next 90 days
