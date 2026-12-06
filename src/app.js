@@ -28,6 +28,9 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
 };
 
+// Invite links: khasi…/?ref=name or #join=name remembers who invited you until you sign up.
+(() => { const q = new URLSearchParams(location.search).get('ref') || (location.hash.startsWith('#join=') ? location.hash.slice(6) : ''); if (/^[A-Za-z0-9_]{3,20}$/.test(q)) store.set('khasi-ref', q); if (location.hash.startsWith('#join=')) history.replaceState(null, '', location.pathname + '#register'); })();
+const inviteLink = (u) => `${location.origin}/?ref=${encodeURIComponent(u)}#register`;
 let address = null, injected = null, routeID = 0;
 let member = null, memberState = 'idle', memberError = '', circuits = [], circuitsState = 'idle';
 let activeCircuit = store.get('khasi-active-circuit', '');
@@ -703,7 +706,7 @@ function leftbarHTML() {
   const t = me.tapeout;
   const item = (view, icon, label, cls = '') => `<button class="lb-item ${cls}" data-view="${view}"><span class="lb-icon">${icon}</span>${label}</button>`;
   return `<button class="lb-item" data-user="${esc(me.username)}"><span class="avatar">${face(me)}</span><span>${esc(me.displayName)}${t?.vip ? ' <b class="badge vip">VIP</b>' : ''}</span></button>
-    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread + dmRequests ? ` <b class="badge count">${unread + dmRequests}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('pot', '🫙', 'Community Pot')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
+    ${item('home', '🏠', 'Home')}${item('feed-following', '👥', 'Following')}${item('feed-vip', '✦', 'VIP feed')}${item('messages', '💬', 'Messages' + (unread + dmRequests ? ` <b class="badge count">${unread + dmRequests}</b>` : ''))}${item('search', '🔍', 'Find people')}${item('communities', '👪', 'Communities')}${item('explore', '🧭', 'Explore TapeOut')}${item('square', '⛓', 'Onchain Square')}${item('pot', '🫙', 'Community Pot')}${item('founders', '🏅', 'Founding 50')}${item('status', '🛡️', 'TapeOut status')}${item('settings', '⚙️', 'Settings')}
     <hr><h4>Communities</h4>${SPACES.map((sp) => `<button class="lb-item" data-space="${sp.slug}"><span class="lb-icon space-mini" style="--h:${sp.hue}">${sp.emoji}</span>${esc(sp.name)}</button>`).join('')}
     <hr><h4>Your TapeOut</h4>${t?.circuit ? `<button class="lb-item" data-tape="${esc(t.circuit.name)}"><span class="lb-icon chip-icon">⛓</span>${esc(t.circuit.label)}</button>` : ''}${t ? item('lounge', '🌙', 'Onchain VIP Lounge') + item('inbox', '📮', 'Circuit inbox') : item('settings', '🔗', 'Link your TapeOut wallet')}
     <p class="lb-foot"><button class="textlink" id="about">About Khasi</button> · <a class="textlink" href="https://github.com/TapeOutProtocol/TapeKit" target="_blank" rel="noopener">Built on TapeKit</a> · X Layer</p>`;
@@ -792,7 +795,7 @@ async function userPage(username, version) {
   app.innerHTML = '<section class="page"><p class="page-intro">Loading profile…</p></section>';
   const { user: u } = await api('GET', `/api/users/${encodeURIComponent(username)}`);
   if (version !== routeID) return;
-  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : u.followsYou ? 'Follow back' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}${u.trusted ? ' <span class="chip trusted-chip">✓ Trusted by chip</span>' : ''}${u.muted ? ' <span class="chip muted-chip">Muted by reports</span>' : ''}</p><p class="chip-links"><button class="textlink" id="chip-view">How the Trust Chip sees @${esc(u.username)} →</button>${me && !u.isMe ? ' · <button class="textlink" id="report">Report</button>' : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b>${u.comments || 0}</b> comments</span><button class="stat-link" data-list="followers"><b id="followers">${u.followers}</b> followers</button><button class="stat-link" data-list="following"><b>${u.following}</b> following</button><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><div class="feed-tabs profile-tabs"><button class="filter active" data-ptab="posts">Posts</button><button class="filter" data-ptab="comments">Comments</button></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
+  app.innerHTML = `<section class="page narrow"><div class="form-panel profile-card"><div class="profile-top">${u.isMe ? `<button class="avatar big" data-view="settings" title="Change your photo">${face(u)}</button>` : `<span class="avatar big" aria-hidden="true">${face(u)}</span>`}<div class="profile-actions">${u.isMe ? '<button class="btn secondary" data-view="settings">Edit profile</button>' : me ? `<button class="btn ${u.isFollowing ? 'secondary' : ''}" id="follow">${u.isFollowing ? 'Following' : u.followsYou ? 'Follow back' : 'Follow'}</button><button class="btn secondary" data-dm="${esc(u.username)}">Message</button>` : '<button class="btn" data-view="login">Log in to follow</button>'}</div></div><h1 class="profile-name">${esc(u.displayName)}</h1><p class="handle">@${esc(u.username)}${u.followsYou ? ' <span class="chip">Follows you</span>' : ''}</p><p class="profile-badges">${teamBadge(u, true)}${badgesHTML(u.tapeout)}${u.tapeout ? ` <span class="handle">· ${u.tapeout.circuits} TapeOut circuit(s)</span>` : ''}${u.founder ? ` <span class="chip founder-chip">Founding #${u.founder}</span>` : ''}${u.trusted ? ' <span class="chip trusted-chip">✓ Trusted by chip</span>' : ''}${u.muted ? ' <span class="chip muted-chip">Muted by reports</span>' : ''}</p><p class="chip-links"><button class="textlink" id="chip-view">How the Trust Chip sees @${esc(u.username)} →</button>${me && !u.isMe ? ' · <button class="textlink" id="report">Report</button>' : ''}</p>${u.bio ? `<p class="post-body">${esc(u.bio)}</p>` : ''}<div class="profile-stats"><span><b>${u.posts}</b> posts</span><span><b>${u.comments || 0}</b> comments</span><button class="stat-link" data-list="followers"><b id="followers">${u.followers}</b> followers</button><button class="stat-link" data-list="following"><b>${u.following}</b> following</button><span class="handle">Joined ${new Date(u.joined * 1000).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span></div></div><div class="feed-tabs profile-tabs"><button class="filter active" data-ptab="posts">Posts</button><button class="filter" data-ptab="comments">Comments</button></div><div id="feed" class="feed"><p class="page-intro">Loading posts…</p></div><div id="older"></div></section>`;
   bind();
   $$('[data-dm]').forEach((b) => { b.onclick = () => navigate('messages=' + b.dataset.dm); });
   if ($('#follow')) $('#follow').onclick = async () => {
@@ -1087,7 +1090,7 @@ async function doLogin(e, statusId) {
 }
 function authPage(mode, version, next = '') {
   const reg = mode === 'register';
-  app.innerHTML = `<section class="auth"><div class="card-panel auth-card"><div class="wordmark small">khasi</div><h1>${reg ? 'Create a new account' : 'Log in to Khasi'}</h1><p class="service-note">${reg ? 'It’s quick, easy and free.' : 'Welcome back.'}</p><form id="auth-form"><div class="fields">
+  app.innerHTML = `<section class="auth"><div class="card-panel auth-card"><div class="wordmark small">khasi</div><h1>${reg ? 'Create a new account' : 'Log in to Khasi'}</h1><p class="service-note">${reg ? 'It’s quick, easy and free.' + (store.get('khasi-ref') ? ` Invited by <b>@${esc(store.get('khasi-ref'))}</b>.` : '') : 'Welcome back.'}</p><form id="auth-form"><div class="fields">
     <label class="field full">Username<input name="username" autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" placeholder="satoshi_01"></label>
     ${reg ? '<label class="field full">Display name<input name="displayName" maxlength="40" placeholder="Your name"></label>' : ''}
     <label class="field full">Password<input name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="8" maxlength="200">${reg ? '<small>At least 8 characters. Don’t reuse a password from another site.</small>' : ''}</label>
@@ -1105,7 +1108,8 @@ function authPage(mode, version, next = '') {
     const d = Object.fromEntries(new FormData(e.target)), btn = e.submitter;
     if (d.password !== d.confirm) { $('#auth-status').textContent = 'Passwords don’t match.'; return; }
     btn.disabled = true; $('#auth-status').textContent = 'Creating your account…';
-    try { me = (await api('POST', '/api/register', d)).user; await loadMe(); toast(`Welcome to Khasi, ${me.displayName}!`); navigate(next || 'home'); route(); }
+    if (store.get('khasi-ref')) d.ref = store.get('khasi-ref');
+    try { me = (await api('POST', '/api/register', d)).user; try { localStorage.removeItem('khasi-ref'); } catch {} await loadMe(); toast(`Welcome to Khasi, ${me.displayName}!`); navigate(next || 'home'); route(); }
     catch (err) { $('#auth-status').textContent = err.message; btn.disabled = false; }
   };
 }
@@ -1363,6 +1367,26 @@ async function potPage(version) {
   };
 }
 
+async function foundersPage(version) {
+  app.innerHTML = '<section class="page founders-page"><p class="page-intro">Loading live numbers…</p></section>';
+  const s = await api('GET', '/api/stats');
+  if (version !== routeID) return;
+  const n = (v) => `<b>${Number(v).toLocaleString()}</b>`;
+  const okb = s.pot ? formatOKB(BigInt(s.pot.paidWei)) : '';
+  const link = me ? inviteLink(me.username) : '';
+  app.innerHTML = `<section class="page founders-page"><div class="eyebrow">LIVE FROM KHASI AND X LAYER</div><h1>The Founding <span class="lime">50</span></h1>
+    <p class="page-intro">The first 50 people on Khasi get a numbered <b>Founding</b> badge on their profile, forever. ${s.foundersLeft ? `<b class="lime">${s.foundersLeft} spots left.</b>` : 'All 50 spots are taken.'} Bring friends with your invite link and climb the board.</p>
+    <div class="pot-stats founders-stats"><div><small>People on Khasi</small>${n(s.users)}</div><div><small>Joined this week</small>${n(s.week)}</div><div><small>Wallets linked</small>${n(s.wallets)}</div><div><small>Posts</small>${n(s.posts)}</div><div><small>Messages</small>${n(s.messages)}</div><div><small>Follows</small>${n(s.follows)}</div>${s.pot ? `<div><small>Pot claims, decided by chip 13.2.101</small>${n(s.pot.claims)} <span class="handle">by ${s.pot.wallets} wallet(s) · ${okb} paid</span></div>` : ''}<div><small>Joined by invite</small>${n(s.invited)}</div></div>
+    <div class="form-panel"><h3>Your invite link</h3>${me ? `<p class="service-note">${s.me?.founder ? `You're <b class="lime">Founding #${s.me.founder}</b>. ` : ''}You've brought <b>${s.me?.invites || 0}</b> ${s.me?.invites === 1 ? 'person' : 'people'} to Khasi.</p><div class="pot-fund"><input id="inv-link" readonly value="${esc(link)}" style="flex:1;min-width:240px"><button class="btn" id="inv-copy">Copy</button>${navigator.share ? '<button class="btn secondary" id="inv-share">Share</button>' : ''}</div>` : '<p class="service-note">Sign up to get your own invite link. No wallet needed.</p><button class="btn" data-view="register">Sign up</button>'}</div>
+    <div class="form-panel"><h3>Top inviters</h3>${s.inviters.length ? `<ol class="inviters">${s.inviters.map((r) => `<li><a class="textlink" href="#u=${esc(r.username)}">${esc(r.displayName)}</a> <span class="handle">@${esc(r.username)}</span> <b>${r.invites}</b></li>`).join('')}</ol>` : '<p class="service-note">No invites yet. Be the first.</p>'}</div>
+    <p class="service-note">These numbers come straight from Khasi's database and, for the pot, from X Layer's event log. They update as people join.</p></section>`;
+  bind();
+  if (me) {
+    $('#inv-copy').onclick = () => { navigator.clipboard?.writeText(link).then(() => toast('Invite link copied.')).catch(() => $('#inv-link').select()); };
+    if ($('#inv-share')) $('#inv-share').onclick = () => navigator.share({ title: 'Join me on Khasi', text: 'Join me on Khasi, the clubhouse run by TapeOut chips on X Layer. The first 50 get a Founding badge.', url: link }).catch(() => {});
+  }
+}
+
 async function statusPage(version) {
   app.innerHTML = `<section class="page narrow">${onchainTabs('status')}<div class="eyebrow"><span class="small-dot"></span> TAPEOUT STATUS · LIVE FROM X LAYER</div><h1>Is TapeOut <em>safe</em> right now?</h1><p class="page-intro">Khasi checks TapeOut’s contracts on X Layer against TAP-10, the TapeOut spec, every time you open this page. Reads must agree across independent node operators (OKX and dRPC).</p><div id="status" class="status-grid"><p class="page-intro">Reading contracts…</p></div></section>`;
   bind();
@@ -1438,7 +1462,7 @@ async function route() {
   if (!meLoaded) await loadMe();
   if (version !== routeID) return;
   const view = hash.split('=')[0];
-  const section = { communities: 'communities', c: 'communities', square: 'explore', pot: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
+  const section = { communities: 'communities', c: 'communities', square: 'explore', pot: 'explore', founders: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
   $$('nav .nav').forEach((b) => b.classList.toggle('active', b.dataset.view === section || (section === 'me' && b.dataset.view === 'me')));
   layout(view, version);
   try {
@@ -1460,6 +1484,7 @@ async function route() {
     else if (hash.startsWith('cpu=')) await processorPage(hash.slice(4), version);
     else if (hash === 'status') await statusPage(version);
     else if (hash === 'pot') await potPage(version);
+    else if (hash === 'founders') await foundersPage(version);
     else if (hash === 'me') navigate(me ? 'u=' + me.username : 'login');
     else if (hash === 'feed-following' || hash === 'feed-vip') { sessionStorage.setItem('khasi-tab', hash.slice(5)); navigate('home'); }
     else await homePage(version);

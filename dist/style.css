@@ -445,3 +445,9 @@ footer{display:none}
 .pot-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}.pot-stats>div{background:#141417;border:1px solid #2a2a30;border-radius:14px;padding:14px 16px}.pot-stats small{display:block;color:#999;font-size:12px}.pot-stats b{font-size:20px;font-family:var(--display, inherit)}
 .pot-page .form-panel{margin-bottom:12px}.pot-page h3{margin:0 0 6px}.pot-fund{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.pot-fund input{width:130px}
 @media(max-width:600px){.pot-stats{grid-template-columns:1fr}}
+
+/* Founding 50 */
+.founder-chip{background:#2a2108;border-color:#8a6d14;color:#ffd36b}
+.founders-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.inviters{margin:0;padding-left:22px}.inviters li{padding:8px 0;border-bottom:1px solid #ffffff12}.inviters li b{float:right}
+@media(max-width:700px){.founders-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}

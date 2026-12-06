@@ -111,6 +111,46 @@ async function currentUser(request, db) {
   return db.prepare('SELECT u.* FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ?').bind(await sha256(token), now()).first();
 }
 
+export const FOUNDERS = 50;
+async function founderNumber(db, u) {
+  if (!u || u.role === 'demo') return null;
+  const r = await db.prepare("SELECT COUNT(*) n FROM users WHERE id <= ?1 AND (role IS NULL OR role <> 'demo')").bind(u.id).first();
+  return r.n <= FOUNDERS ? r.n : null;
+}
+const POT_ADDRESS = (typeof KHASI_POT !== 'undefined' && KHASI_POT) || null;
+const POT_FROM_BLOCK = '0x' + (77768370).toString(16);
+const POT_TOPIC = '0x08ab0708d78a71006153c62d0954be84882dff52e76e8f4403bba4095c16a7cb';
+async function xl(method, params) {
+  for (const url of ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com']) {
+    try { const r = await (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); if (r.result !== undefined) return r.result; } catch {}
+  }
+  throw Error('X Layer did not answer');
+}
+// Claims are counted from the pot's Claimed events. The node serves 100 blocks per query, so each
+// call moves a stored cursor forward by up to 2,000 blocks and keeps the running tally in D1.
+async function potClaims(db) {
+  if (!POT_ADDRESS) return null;
+  let row = await db.prepare('SELECT * FROM pot_scan WHERE id = 1').first().catch(() => null);
+  if (!row) row = { block: 77768369, claims: 0, paid: '0', wallets: '', checked_at: 0 };
+  const out = () => ({ claims: row.claims, wallets: row.wallets ? row.wallets.split(',').length : 0, paidWei: row.paid, block: row.block });
+  if (now() - row.checked_at < 60) return out();
+  try {
+    const head = parseInt(await xl('eth_blockNumber', []), 16);
+    const to = Math.min(head, row.block + 2000), logs = [];
+    let done = row.block;
+    // One range at a time: the public node turns away bursts, so stop at the first refusal and keep what was read.
+    for (let f = row.block + 1; f <= to; f += 100) {
+      const t = Math.min(to, f + 99);
+      try { logs.push(...await xl('eth_getLogs', [{ address: POT_ADDRESS, fromBlock: '0x' + f.toString(16), toBlock: '0x' + t.toString(16), topics: [POT_TOPIC] }])); done = t; } catch { break; }
+    }
+    const wallets = new Set(row.wallets ? row.wallets.split(',') : []);
+    let paid = BigInt(row.paid);
+    for (const l of logs) { wallets.add('0x' + l.topics[1].slice(26)); paid += BigInt('0x' + l.data.slice(2 + 128, 2 + 192)); }
+    row = { block: done, claims: row.claims + logs.length, paid: paid.toString(), wallets: [...wallets].join(','), checked_at: now() };
+    await db.prepare('INSERT INTO pot_scan(id, block, claims, paid, wallets, checked_at) VALUES(1, ?1, ?2, ?3, ?4, ?5) ON CONFLICT(id) DO UPDATE SET block = ?1, claims = ?2, paid = ?3, wallets = ?4, checked_at = ?5').bind(row.block, row.claims, row.paid, row.wallets, row.checked_at).run();
+  } catch {}
+  return out();
+}
 const avatarUrl = (u) => (u && u.avatar_at ? `/api/avatar/${u.username}?v=${u.avatar_at}` : null);
 export function publicUser(u, extra = {}) {
   if (!u) return null;
@@ -183,6 +223,13 @@ export async function handleApi(request, env) {
       const notes = await db.prepare(`SELECT COUNT(*) AS n FROM (${NOTIFICATIONS_SQL}) WHERE t > ?2`).bind(me.id, me.notif_seen_at || 0).first();
       return json({ user: selfUser(me), unread: unread.n, requests: requests.n, notifications: notes.n });
     }
+    if (path === '/api/stats' && method === 'GET') {
+      const c = await db.prepare("SELECT (SELECT COUNT(*) FROM users WHERE role IS NULL OR role <> 'demo') users, (SELECT COUNT(*) FROM users WHERE wallet IS NOT NULL AND wallet <> '') wallets, (SELECT COUNT(*) FROM posts) posts, (SELECT COUNT(*) FROM messages) messages, (SELECT COUNT(*) FROM follows) follows, (SELECT COUNT(*) FROM users WHERE invited_by IS NOT NULL) invited, (SELECT COUNT(*) FROM users WHERE created_at > ?1) week").bind(now() - 7 * 86400).first();
+      const { results: top } = await db.prepare("SELECT i.username, i.display_name, COUNT(*) n FROM users u JOIN users i ON i.id = u.invited_by GROUP BY i.id ORDER BY n DESC, i.id LIMIT 10").all();
+      let mine = null;
+      if (me) { const r = await db.prepare('SELECT COUNT(*) n FROM users WHERE invited_by = ?').bind(me.id).first(); mine = { invites: r.n, founder: await founderNumber(db, me) }; }
+      return json({ ...c, foundersLeft: Math.max(0, FOUNDERS - c.users), founders: FOUNDERS, pot: await potClaims(db), inviters: top.map((r) => ({ username: r.username, displayName: r.display_name, invites: r.n })), me: mine });
+    }
     if (path === '/api/register' && method === 'POST') {
       const b = await readBody(request);
       const username = validUsername(b.username);
@@ -196,7 +243,8 @@ export async function handleApi(request, env) {
       const { hash, salt, iterations } = await hashPassword(password);
       let row;
       try {
-        row = await db.prepare('INSERT INTO users(username, display_name, pass_hash, pass_salt, pass_iter, created_at) VALUES(?, ?, ?, ?, ?, ?) RETURNING *').bind(username, displayName, hash, salt, iterations, now()).first();
+        const inviter = b.ref ? await userByName(db, String(b.ref).slice(0, 40)) : null;
+        row = await db.prepare('INSERT INTO users(username, display_name, pass_hash, pass_salt, pass_iter, created_at, invited_by) VALUES(?, ?, ?, ?, ?, ?, ?) RETURNING *').bind(username, displayName, hash, salt, iterations, now(), inviter && inviter.role !== 'demo' ? inviter.id : null).first();
       } catch { fail(409, 'That username is taken.'); }
       const token = await startSession(db, row.id);
       return json({ user: selfUser(row) }, 201, { 'Set-Cookie': sessionCookie(token, SESSION_SECONDS) });
@@ -327,7 +375,7 @@ export async function handleApi(request, env) {
           me ? db.prepare('SELECT 1 AS y FROM follows WHERE follower_id = ? AND followee_id = ?').bind(u.id, me.id).first() : null,
         ]);
         const chip = await askTrust(env, db, u).catch(() => null);
-        return json({ user: publicUser(u, { followers: followers.n, following: following.n, posts: posts.n - (posts.c || 0), comments: posts.c || 0, isFollowing: !!isFollowing, followsYou: !!followsYou, isMe: !!me && me.id === u.id, trusted: !!chip?.trusted, muted: chip ? !chip.canPost : false }) });
+        return json({ user: publicUser(u, { followers: followers.n, following: following.n, posts: posts.n - (posts.c || 0), comments: posts.c || 0, isFollowing: !!isFollowing, followsYou: !!followsYou, isMe: !!me && me.id === u.id, trusted: !!chip?.trusted, muted: chip ? !chip.canPost : false, founder: await founderNumber(db, u) }) });
       }
       if ((seg[2] === 'followers' || seg[2] === 'following') && seg.length === 3 && method === 'GET') {
         // Who follows this user, or whom this user follows, newest first, with "you follow them" for the viewer.

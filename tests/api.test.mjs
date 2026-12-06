@@ -548,3 +548,19 @@ test('Trust Chip uses X Layer when it can, and falls back to the same netlist', 
   assert.equal(seen.length, 1);
   assert.equal((await a.get('/api/users/ben/trust')).data.decidedBy.onchain, true);
 });
+
+test('invite links, Founding numbers and public stats', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env), c = client(env);
+  await a.post('/api/register', { username: 'inviter1', password: 'correct horse' }, { ip: '2.2.2.1' });
+  await b.post('/api/register', { username: 'friend1', password: 'correct horse', ref: 'inviter1' }, { ip: '2.2.2.2' });
+  await c.post('/api/register', { username: 'friend2', password: 'correct horse', ref: 'no_such_user' }, { ip: '2.2.2.3' });
+  const s = (await a.get('/api/stats')).data;
+  assert.equal(s.users, 3);
+  assert.equal(s.invited, 1);
+  assert.equal(s.foundersLeft, 47);
+  assert.deepEqual(s.inviters.map((r) => [r.username, r.invites]), [['inviter1', 1]]);
+  assert.deepEqual(s.me, { invites: 1, founder: 1 });
+  assert.equal((await c.get('/api/users/friend1')).data.user.founder, 2);
+  assert.equal((await client(env).get('/api/stats')).data.me, null);
+});
