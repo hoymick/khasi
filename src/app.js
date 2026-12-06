@@ -1576,7 +1576,7 @@ function rulesPage() {
       <button class="btn secondary" data-check="${i}">Check on X Layer</button><span class="rule-check" id="rc${i}"></span>
     </article>`).join('')}</div>
     <div class="form-panel"><h2>History</h2><ol class="rule-timeline">${RULE_TIMELINE.map(([t, x]) => `<li><b>${t}</b> ${x}</li>`).join('')}</ol></div>
-    <p class="service-note">For builders: <a class="textlink" href="https://github.com/hoymick/khasi/blob/main/docs/TRUST-CHIP.md" target="_blank" rel="noopener">use the Trust Chip in your app ↗</a> · netlists in <a class="textlink" href="https://github.com/hoymick/khasi/tree/main/circuit" target="_blank" rel="noopener">circuit/ ↗</a></p></section>`;
+    <p class="service-note">For builders: <a class="textlink" href="https://github.com/hoymick/khasi/blob/main/docs/TRUST-CHIP.md" target="_blank" rel="noopener">use the Trust Chip in your app ↗</a> · for AI agents: <a class="textlink" href="https://github.com/hoymick/khasi/blob/main/docs/MCP.md" target="_blank" rel="noopener">Khasi’s chips as MCP tools ↗</a> · netlists in <a class="textlink" href="https://github.com/hoymick/khasi/tree/main/circuit" target="_blank" rel="noopener">circuit/ ↗</a></p></section>`;
   bind();
   $$('[data-check]').forEach((b) => { b.onclick = async () => {
     const r = RULES[Number(b.dataset.check)], el = $('#rc' + b.dataset.check);

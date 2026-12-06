@@ -874,3 +874,6 @@ async function verifyOnchainCopy(env, me, body, tx) {
   }
   fail(400, 'That transaction does not contain this post.');
 }
+
+// Shared with the MCP server (src/mcp.js), which lets AI agents ask Khasi's chips.
+export { askTrust, askGiftChip, trustFacts, userByName, tapeout as khasiChain };

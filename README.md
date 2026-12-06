@@ -6,7 +6,7 @@ Three taped-out circuits on X Layer run Khasi's rules. One controls an ownerless
 
 **New since the demo video:** [watch what's new in 2 minutes](https://youtu.be/g0TIXkJgJko): the Trust Chip, the Community Pot paying six wallets, and the Gift Chip giving free circuits.
 
-**Rulebook:** [every chip-run rule and every change, checkable on X Layer](https://khasi.hoymick240.workers.dev/#rules) · **Business:** [who pays and the 90-day plan](#business-and-whats-next).
+**Rulebook:** [every chip-run rule and every change, checkable on X Layer](https://khasi.hoymick240.workers.dev/#rules) · **For AI agents:** [Khasi's chips as MCP tools](docs/MCP.md) · **Business:** [who pays and the 90-day plan](#business-and-whats-next).
 
 **30 seconds for judges:** [watch what's new](https://youtu.be/g0TIXkJgJko) (or the [original demo](https://www.youtube.com/watch?v=Yw5-0Fuwg0g)) · open [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi) and tap **How the Trust Chip sees @sisi** (a chip decides, on X Layer, live) · open the [Community Pot](https://khasi.hoymick240.workers.dev/#pot) and its six payouts ([1](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b), [2](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6), [3](https://www.oklink.com/xlayer/tx/0x7bfd848af80186e7ff4613d107e5191df20f7b1cefb6f16ad583d0821cdfba3c), [4](https://www.oklink.com/xlayer/tx/0x55d31ad6f902e111dbbb061f1fbd2b196ef9b6aa99063100f8a513a443158358), [5](https://www.oklink.com/xlayer/tx/0xd498aa7ea827c2173e026aa42a8597e832a0497dd9578155eebcad6ea748b471), [6](https://www.oklink.com/xlayer/tx/0x8364e12f9d82b535e7c0b6da032d9c7f18802d9d43afb884c77f80b773caf83e)).
 
@@ -103,6 +103,7 @@ Any TapeOut app can ask circuit 14.2.101 the same questions Khasi asks, with one
 - **Change your username** in Settings, once every 30 days; posts, followers and badges stay.
 
 ### TapeOut (X Layer)
+- **Chips as tools for AI agents (MCP):** `https://khasi.hoymick240.workers.dev/mcp` lets Claude or any MCP agent ask the Trust Chip, Membership Chip and Gift Chip on X Layer: "is @user trusted?", "is this wallet a member?", or a trust check for an account in any other app. Read-only, no key; tool definitions pinned by a SHA-256 digest in the spirit of TAP-15. See [docs/MCP.md](docs/MCP.md).
 - **Rulebook (`#rules`):** every rule Khasi enforces with a chip, what it decides, its history, and a **Check on X Layer** button that reads each chip's netlist back from the chain and compares it with Khasi's copy byte for byte. Rules change only by taping out a new chip (Gift Chip v1 → v2 is shown with the reason); the old chip stays on X Layer.
 - **Get a circuit:** **Explore TapeOut → Get a circuit** makes a one-gate TapeOut circuit in your own wallet (buy 1 NAND transistor, tape out; about 0.002 OKB, two approvals), links it to your profile and sends you to the pot. A wallet that already owns circuits is never sold another by accident.
 - **Free first circuit, decided by the Gift Chip 32.2.101:** a circuit built with TapeOut's REF element from Khasi's membership chip and Trust Chip, plus 8 NAND gates. When its GIFT output says yes (the Trust Chip lets you reach inboxes and you own no circuit), Khasi's gift wallet sends you one of its stock circuits and a little OKB for your first pot claim. One per person and per wallet; demo accounts excluded; the server signs with a key held only as a Cloudflare secret.
@@ -204,7 +205,7 @@ Online communities are run by admins and servers. Someone can quietly change who
 |---|---|---|
 | **Communities and DAOs** (TapeOut builders, X Layer projects, NFT groups) | Their own community on Khasi, with membership and VIP rules taped out as their own chip | Setup fee to design and tape out their chip; monthly plan for a branded community |
 | **Projects running rewards or giveaways** | A Community Pot that only a chip can pay out of: no admin, no fake winners, every payout on X Layer | 2% of each sponsored pot |
-| **Other apps** | The Trust Chip as a spam and fraud check: should this message, payment request or user be trusted? | Free today to drive adoption; paid plans for high-volume apps later |
+| **Other apps and AI agents** | The Trust Chip as a spam and fraud check: should this message, payment request or user be trusted? Already available to any AI agent through Khasi's MCP server | Free today to drive adoption; paid plans for high-volume apps later |
 | **Members** | A free social app, with optional extras | A small, clearly shown fee on in-chat payments; paid VIP communities |
 
 Joining Khasi stays free, with no wallet needed. Money comes from communities and projects that want rules their members can trust.

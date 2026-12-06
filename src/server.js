@@ -1,6 +1,7 @@
 // Serves the single-page app and the accounts/social API (D1). Onchain reads and writes go
 // from the browser straight to X Layer nodes and the user's own wallet.
 import { handleApi } from './api.js';
+import { handleMcp } from './mcp.js';
 
 const html = APP_HTML;
 const headers = {
@@ -14,6 +15,7 @@ const headers = {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path === '/mcp') return handleMcp(request, env);
     if (path.startsWith('/api/')) return handleApi(request, env);
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
     if (path === '/' || path === '/index.html') return new Response(request.method === 'HEAD' ? null : html, { headers });
