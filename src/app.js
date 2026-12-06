@@ -1456,20 +1456,26 @@ async function circuitPage(version) {
       const ev = rc.logs.find((l) => l.address.toLowerCase() === CARD.cpu && l.topics[0] === '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef');
       const id = ev ? Number(BigInt(ev.topics[3])) : null;
       log(`<b class="lime">✓ Your circuit ${id ? `<b>${id}.2.101</b> ` : ''}is on X Layer.</b> <a class="textlink" href="https://www.oklink.com/xlayer/tx/${hash}" target="_blank" rel="noopener">See it ↗</a>`);
-      if (me.wallet && me.wallet.toLowerCase() === address.toLowerCase()) {
-        me = (await api('POST', '/api/wallet/refresh')).user;
-        status(`<b class="lime">Done! Chip 13.2.101 now counts ${me.tapeout?.circuits || 1} circuit(s): you’re a ${me.tapeout?.vip ? 'VIP' : 'MEMBER'}.</b>`);
-      } else {
-        status('Last step: link this wallet to your Khasi profile (free, just a signature).');
-        const ch = await api('POST', '/api/wallet/challenge', { address });
-        const hexMsg = '0x' + [...new TextEncoder().encode(ch.message)].map((x) => x.toString(16).padStart(2, '0')).join('');
-        const signature = await injected.request({ method: 'personal_sign', params: [hexMsg, address] });
-        me = (await api('POST', '/api/wallet/verify', { nonce: ch.nonce, signature })).user;
-        status(`<b class="lime">Done! Wallet linked. Chip 13.2.101 counts ${me.tapeout?.circuits || 1} circuit(s): you’re a ${me.tapeout?.vip ? 'VIP' : 'MEMBER'}.</b>`);
+      // A brand-new circuit can take a few seconds to show on every X Layer node: wait until the chip can count it.
+      status('Waiting for X Layer to show your new circuit…');
+      for (let i = 0; i < 15; i++) { try { if ((await khasi.membership(address, { fresh: true })).count > 0) break; } catch {} await new Promise((r) => setTimeout(r, 2000)); }
+      try {
+        if (!me.wallet || me.wallet.toLowerCase() !== address.toLowerCase()) {
+          status('Last step: link this wallet to your Khasi profile (free, just a signature).');
+          const ch = await api('POST', '/api/wallet/challenge', { address });
+          const hexMsg = '0x' + [...new TextEncoder().encode(ch.message)].map((x) => x.toString(16).padStart(2, '0')).join('');
+          const signature = await injected.request({ method: 'personal_sign', params: [hexMsg, address] });
+          me = (await api('POST', '/api/wallet/verify', { nonce: ch.nonce, signature })).user;
+        }
+        for (let i = 0; i < 5 && !(me.tapeout?.circuits > 0); i++) { await new Promise((r) => setTimeout(r, 3000)); me = (await api('POST', '/api/wallet/refresh')).user; }
+        status(`<b class="lime">Done! Chip 13.2.101 counts ${me.tapeout?.circuits || 0} circuit(s) in your wallet: you’re a ${me.tapeout?.vip ? 'VIP' : 'MEMBER'}.</b>`);
+      } catch (e) {
+        console.error('circuit link step', e);
+        status(`<span class="err">Your circuit is made. Linking didn’t finish: ${esc(e?.message || String(e))}. Open Settings, connect this wallet and tap Recheck my circuits.</span>`);
       }
       go.textContent = 'Claim from the Community Pot →'; go.disabled = false; go.onclick = () => navigate('pot');
       toast('You own a TapeOut circuit!');
-    } catch (e) { status(`<span class="err">${esc(errorText ? errorText(e) : (e.message || String(e)))}</span>`); go.disabled = false; }
+    } catch (e) { console.error('circuit page', e); const t = errorText(e); status(`<span class="err">${esc(t === 'Something went wrong.' && e?.message ? e.message : t)}</span>`); go.disabled = false; }
   };
 }
 
