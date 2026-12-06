@@ -463,3 +463,5 @@ footer{display:none}
 
 .banner-btns{display:flex;gap:10px;flex-wrap:wrap}
 .onchain-tabs{flex-wrap:wrap}
+
+.gift-panel{border-color:#7d9b1c;background:linear-gradient(180deg,#1b220855,#12131700)}.gift-panel h3{margin:6px 0}

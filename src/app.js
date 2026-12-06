@@ -1421,15 +1421,39 @@ async function sendTx(tx, log) {
   for (let i = 0; i < 90; i++) { await new Promise((r) => setTimeout(r, 2000)); const rc = await xlayerCall('eth_getTransactionReceipt', [hash]).catch(() => null); if (rc) { if (rc.status !== '0x1') throw Error('It failed on X Layer. Only gas was spent.'); return { hash, rc }; } }
   throw Error('Still confirming: ' + hash);
 }
+async function giftPanel(version) {
+  const g = await api('GET', '/api/gift').catch(() => null);
+  if (version !== routeID || !g || !g.enabled) return;
+  const el = $('#gift-panel'); el.hidden = false;
+  const link = (h) => `<a class="textlink" href="https://www.oklink.com/xlayer/tx/${h}" target="_blank" rel="noopener">${h.slice(0, 10)}… ↗</a>`;
+  const chipLink = `<a class="textlink" href="#cpu=101">${esc(g.chip.name)}</a>`;
+  const head = `<div class="eyebrow">FREE · DECIDED ONCHAIN BY THE KHASI GIFT CHIP ${esc(g.chip.name)}</div><h3>Your first circuit, free from Khasi</h3><p class="service-note">The Gift Chip ${chipLink} is a circuit made of Khasi’s two chips: it includes the membership chip 13.2.101 and the Trust Chip 14.2.101. It says yes when the Trust Chip would let you reach inboxes, you don’t own a circuit yet, and your account is at least a day old. ${g.stockLeft} left.</p>`;
+  if (g.given) { el.innerHTML = head + `<p><b class="lime">✓ You received ${esc(g.given.circuit)}.</b> Circuit ${link(g.given.tx)}${g.given.gasTx ? ` · gas for your first claim ${link(g.given.gasTx)}` : ''}</p><button class="btn" data-view="pot">Claim from the Community Pot →</button>`; bind(); return; }
+  if (!me) { el.innerHTML = head + '<button class="btn" data-view="register">Sign up to get yours</button>'; bind(); return; }
+  const d = g.decision;
+  el.innerHTML = head + (d ? `<p>The Gift Chip says: <b class="${d.gift ? 'lime' : ''}">${d.gift ? 'YES, it’s yours' : 'NOT YET'}</b>${d.by?.onchain ? ' <span class="handle">(decided on X Layer)</span>' : ''}</p>` : '') + (g.why ? `<p class="service-note">${esc(g.why)}</p>` : '') + `<button class="btn" id="gift-go" ${d?.gift && g.stockLeft ? '' : 'disabled'}>Get my free circuit</button><p class="service-note" id="gift-status"></p>`;
+  if ($('#gift-go')) $('#gift-go').onclick = async () => {
+    const b = $('#gift-go'); b.disabled = true; $('#gift-status').textContent = 'Asking the Gift Chip on X Layer and sending your circuit…';
+    try {
+      const r = await api('POST', '/api/gift');
+      el.innerHTML = head + `<p><b class="lime">✓ ${esc(r.given.circuit)} is on its way to your wallet.</b> Circuit ${link(r.given.tx)}${r.given.gasTx ? ` · a little OKB for gas ${link(r.given.gasTx)}` : ''}</p><p class="service-note">It takes a few seconds to land. Then claim from the pot.</p><button class="btn" data-view="pot">Claim from the Community Pot →</button>`;
+      bind(); toast('Your free circuit is on its way!');
+      setTimeout(() => api('POST', '/api/wallet/refresh').then((x) => { me = x.user; }).catch(() => {}), 8000);
+    } catch (e) { $('#gift-status').textContent = e.message; b.disabled = false; }
+  };
+}
+
 async function circuitPage(version) {
-  app.innerHTML = `<section class="page narrow circuit-page">${onchainTabs('circuit')}<div class="eyebrow">ON X LAYER · ABOUT 0.002 OKB · 2 APPROVALS</div><h1>Get your first <span class="lime">TapeOut circuit</span></h1>
+  app.innerHTML = `<section class="page narrow circuit-page">${onchainTabs('circuit')}<div class="eyebrow">ON X LAYER · FREE FOR NEWCOMERS, OR ABOUT 0.002 OKB</div><h1>Get your first <span class="lime">TapeOut circuit</span></h1>
     <p class="page-intro">A TapeOut circuit is a tiny logic chip that lives on X Layer and belongs to your wallet. Owning one makes Khasi’s chip 13.2.101 call you a <b>MEMBER</b>, and lets you claim from the Community Pot.</p>
+    <div class="form-panel gift-panel" id="gift-panel" hidden></div>
     <div class="form-panel"><h3>What you’ll make</h3><p class="service-note">A one-gate circuit, the smallest a chip can be: one NAND gate that flips its input. It’s yours forever and has its own number, like <b>15.2.101</b>.</p>
     <p class="service-note">Cost: 1 NAND transistor (0.00066 OKB with its fee) + the tapeout fee (0.0013 OKB) + a little gas. You need about <b>0.0025 OKB on X Layer</b> to be safe. No OKB yet? Buy OKB in the OKX app and withdraw it to your wallet on the <b>X Layer</b> network.</p></div>
     <div class="form-panel"><h3>Make it</h3><p id="cc-status" class="service-note">${me ? '' : 'Log in to Khasi first.'}</p><button class="btn" id="cc-go">${address ? 'Make my circuit' : 'Connect wallet'}</button><div id="cc-log" class="service-note cc-log"></div></div>
     <p class="service-note">Every step is checked on X Layer before your wallet opens. Khasi never holds your money: you pay the TapeOut contracts directly.</p></section>`;
   bind();
   const go = $('#cc-go'), status = (t) => { $('#cc-status').innerHTML = t; }, log = (t) => { $('#cc-log').innerHTML += `<div>${t}</div>`; };
+  void giftPanel(version);
   if (!me) { go.textContent = 'Log in'; go.onclick = () => navigate('login'); return; }
   async function linkAndRecheck() {
     try {

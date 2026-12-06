@@ -10,7 +10,7 @@ const acceptHubs = (config.acceptHubs || []).map((a) => {
 import { readMembershipCircuit } from '../src/membership.js';
 const membershipCircuit = readMembershipCircuit(config.membershipCircuit);
 const trustCircuit = readMembershipCircuit(config.trustCircuit);
-const defines = { KHASI_ACCEPT_HUBS: JSON.stringify(acceptHubs), KHASI_MEMBERSHIP_CIRCUIT: JSON.stringify(membershipCircuit), KHASI_TRUST_CIRCUIT: JSON.stringify(trustCircuit), KHASI_POT: JSON.stringify(config.pot || null) };
+const defines = { KHASI_ACCEPT_HUBS: JSON.stringify(acceptHubs), KHASI_MEMBERSHIP_CIRCUIT: JSON.stringify(membershipCircuit), KHASI_TRUST_CIRCUIT: JSON.stringify(trustCircuit), KHASI_POT: JSON.stringify(config.pot || null), KHASI_GIFT_CIRCUIT: JSON.stringify(config.giftCircuit || null) };
 export const appBuild = (extra = {}) => ({
   entryPoints: ['src/app.js'], bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none',
   // TapeKit's Node-only cache and hash fallbacks are never reached in the browser.

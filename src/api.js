@@ -3,6 +3,7 @@
 import { personalMessageHash, recoverAddress } from './vendor/tapekit/send/module/src/keys.js';
 import { membershipRule } from './membership.js';
 import { trustInputs, trustRule, explainInputs, DAY } from './trust.js';
+import { signTx, addressOf, txHash } from './signer.js';
 import { PAY_TOKENS, TESTNET_TOKENS, TESTNET_NODES, TESTNET_CHAIN_ID, createKhasi, boardEndpoint, readPayload, HUB, isAddress, checksum, parseTapeName, shortNameOf, labelOf, VIP_MIN_CIRCUITS } from './social.js';
 import { decodeResult } from './vendor/tapekit/kernel/src/abi.js';
 import { SPACES, spaceBySlug } from './spaces.js';
@@ -119,6 +120,38 @@ async function founderNumber(db, u) {
 }
 const POT_ADDRESS = (typeof KHASI_POT !== 'undefined' && KHASI_POT) || null;
 const POT_FROM_BLOCK = '0x' + (77768370).toString(16);
+// ----- free first circuit, decided by the Khasi Gift Chip (a circuit that REFs 13.2.101 and 14.2.101) -----
+const GIFT_CIRCUIT = (typeof KHASI_GIFT_CIRCUIT !== 'undefined' && KHASI_GIFT_CIRCUIT) || null;
+export const GIFT_GAS_WEI = 50_000_000_000_000n; // 0.00005 OKB, enough for a first pot claim
+/** The Gift Chip's rule, in plain JavaScript, for previews and tests. Bit 0 GIFT, 1 MEMBER, 2 VIP, 3 TRUSTED. */
+export function giftRule(v) {
+  const t = trustRule(v), m = membershipRule(v & 15), age = (v >> 4) & 3;
+  return { gift: t.inbox && !m.member && age > 0, member: m.member, vip: m.vip, trusted: t.trusted };
+}
+async function askGiftChip(env, v) {
+  const local = giftRule(v);
+  const chip = env.giftCircuit || GIFT_CIRCUIT;
+  if (!chip) return { ...local, by: { onchain: false, reason: 'not-taped-out' } };
+  if (env.giftEval) { const b = await env.giftEval(v); return { gift: !!(b & 1), member: !!(b & 2), vip: !!(b & 4), trusted: !!(b & 8), by: { onchain: true, name: chip.name, test: true } }; }
+  const w = (x) => BigInt(x).toString(16).padStart(64, '0');
+  const hex = (v & 255).toString(16).padStart(2, '0') + ((v >> 8) & 255).toString(16).padStart(2, '0');
+  const out = await xl('eth_call', [{ to: chip.processor, data: '0x934d06ea' + w(chip.id) + w(0x40) + w(2) + hex.padEnd(64, '0') }, 'latest']);
+  const b = parseInt(out.slice(130, 132), 16);
+  const d = { gift: !!(b & 1), member: !!(b & 2), vip: !!(b & 4), trusted: !!(b & 8) };
+  return { ...d, by: { onchain: true, processor: chip.processor, id: chip.id, name: chip.name, agreesWithLocal: ['gift', 'member', 'vip', 'trusted'].every((k) => d[k] === local[k]) } };
+}
+async function giftSend(env, db, tx) {
+  if (env.giftSend) return env.giftSend(tx);
+  const from = addressOf(env.GIFT_KEY);
+  const pending = parseInt(await xl('eth_getTransactionCount', [from, 'pending']), 16);
+  await db.prepare('INSERT INTO gift_state(id, nonce) VALUES(1, ?1) ON CONFLICT(id) DO UPDATE SET nonce = MAX(nonce, ?1)').bind(pending).run();
+  const { n } = await db.prepare('UPDATE gift_state SET nonce = nonce + 1 WHERE id = 1 RETURNING nonce - 1 AS n').first();
+  const price = BigInt(await xl('eth_gasPrice', [])) * 12n / 10n;
+  const raw = signTx({ nonce: n, gasPrice: price, gas: tx.gas, to: tx.to, value: tx.value || 0n, data: tx.data || '0x' }, env.GIFT_KEY);
+  try { await xl('eth_sendRawTransaction', [raw]); } catch (e) { await db.prepare('UPDATE gift_state SET nonce = ? WHERE id = 1').bind(pending).run(); throw e; }
+  return txHash(raw);
+}
+
 const POT_TOPIC = '0x08ab0708d78a71006153c62d0954be84882dff52e76e8f4403bba4095c16a7cb';
 async function xl(method, params) {
   for (const url of ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com']) {
@@ -230,6 +263,48 @@ export async function handleApi(request, env) {
       let mine = null;
       if (me) { const r = await db.prepare('SELECT COUNT(*) n FROM users WHERE invited_by = ?').bind(me.id).first(); mine = { invites: r.n, founder: await founderNumber(db, me) }; }
       return json({ ...c, foundersLeft: Math.max(0, FOUNDERS - c.users), founders: FOUNDERS, pot: await potClaims(db), inviters: top.map((r) => ({ username: r.username, displayName: r.display_name, invites: r.n })), me: mine });
+    }
+    if (path === '/api/gift' && (method === 'GET' || method === 'POST')) {
+      const stock = await db.prepare('SELECT COUNT(*) AS left FROM gift_stock WHERE given_to IS NULL').first();
+      const given = me ? await db.prepare('SELECT circuit_id, tx, gas_tx, wallet FROM gift_stock WHERE given_to = ?').bind(me.id).first() : null;
+      const chip = env.giftCircuit || GIFT_CIRCUIT;
+      const base = { enabled: !!(chip && (env.GIFT_KEY || env.giftSend)), chip: chip ? { name: chip.name, processor: chip.processor, id: chip.id } : null, stockLeft: stock.left, given: given ? { circuit: `${given.circuit_id}.2.101`, tx: given.tx, gasTx: given.gas_tx, wallet: given.wallet } : null };
+      if (!me) return method === 'GET' ? json(base) : fail(401, 'Log in first.');
+      const facts = await trustFacts(db, me);
+      const input = trustInputs(facts);
+      let d;
+      try { d = await askGiftChip(env, input); } catch { if (method === 'GET') return json({ ...base, decision: null }); fail(503, 'X Layer did not answer. Try again in a moment.'); }
+      const why = !me.wallet ? 'Link a wallet in Settings first: that is where your circuit goes.'
+        : d.member ? 'You already own a TapeOut circuit, so the chip keeps gifts for newcomers.'
+        : facts.ageSeconds < DAY ? 'Your account needs to be at least a day old.'
+        : !d.gift ? 'The Trust Chip doesn’t let you reach inboxes yet: get 5 followers and make a post (with a linked wallet), and have fewer than 2 reports.'
+        : '';
+      const out = { ...base, decision: { gift: d.gift, member: d.member, vip: d.vip, trusted: d.trusted, by: d.by }, facts: explainInputs(input), why };
+      if (method === 'GET') return json(out);
+      if (me.role === 'demo') fail(403, 'Demo accounts can’t receive gifts.');
+      if (given) fail(409, `You already received ${base.given.circuit}.`);
+      if (!base.enabled) fail(503, 'Free circuits aren’t switched on yet.');
+      if (!me.wallet) fail(400, why);
+      if (!d.gift) fail(403, `The Gift Chip says not yet. ${why}`.trim());
+      const held = await tapeout(env).membership(me.wallet, { fresh: true }).catch(() => null);
+      if (!held) fail(503, 'X Layer did not answer. Try again in a moment.');
+      if (held.count > 0) { await db.prepare('UPDATE users SET circuits = ? WHERE id = ?').bind(held.count, me.id).run(); fail(403, 'Your wallet already owns a TapeOut circuit, so the gifts are kept for newcomers.'); }
+      if (!(await allow(db, 'gift-day', 40, 86400))) fail(429, 'Today’s free circuits are all given. Try again tomorrow.');
+      const pick = await db.prepare('UPDATE gift_stock SET given_to = ?1, wallet = ?2, given_at = ?3 WHERE circuit_id = (SELECT circuit_id FROM gift_stock WHERE given_to IS NULL ORDER BY circuit_id LIMIT 1) AND given_to IS NULL RETURNING circuit_id').bind(me.id, me.wallet, now()).first().catch(() => null);
+      if (!pick) fail(410, 'All free circuits have been given. Use Make my circuit instead.');
+      const w = (x) => BigInt(x).toString(16).padStart(64, '0');
+      let tx;
+      try {
+        const from = env.giftFrom || addressOf(env.GIFT_KEY);
+        tx = await giftSend(env, db, { to: chip.processor, gas: 120000n, data: '0x23b872dd' + w(from) + w(me.wallet) + w(pick.circuit_id) });
+      } catch (e) {
+        await db.prepare('UPDATE gift_stock SET given_to = NULL, wallet = NULL, given_at = NULL WHERE circuit_id = ?').bind(pick.circuit_id).run();
+        fail(502, 'Sending your circuit failed on X Layer. Nothing was used up; try again.');
+      }
+      let gasTx = null;
+      try { gasTx = await giftSend(env, db, { to: me.wallet, gas: 21000n, value: GIFT_GAS_WEI }); } catch {}
+      await db.prepare('UPDATE gift_stock SET tx = ?, gas_tx = ? WHERE circuit_id = ?').bind(tx, gasTx, pick.circuit_id).run();
+      return json({ ...out, given: { circuit: `${pick.circuit_id}.2.101`, tx, gasTx, wallet: me.wallet } });
     }
     if (path === '/api/register' && method === 'POST') {
       const b = await readBody(request);

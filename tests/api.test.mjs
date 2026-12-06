@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { createD1 } from './helpers/d1.mjs';
-import { handleApi, COOKIE, hashPassword } from '../src/api.js';
+import { handleApi, COOKIE, hashPassword, giftRule, GIFT_GAS_WEI } from '../src/api.js';
 import { personalMessageHash } from '../src/vendor/tapekit/send/module/src/keys.js';
 import { buildPublicPayload, boardEndpoint, HUB, TESTNET_TOKENS } from '../src/social.js';
 import { encodeCall } from '../src/vendor/tapekit/kernel/src/abi.js';
@@ -582,4 +582,49 @@ test('username can change once every 30 days, keeping posts and followers', asyn
   const again = await a.post('/api/username', { username: 'third_1' });
   assert.equal(again.status, 429);
   assert.match(again.data.error, /once every 30 days/);
+});
+
+test('free first circuit: the Gift Chip decides, one per person and wallet, stock runs out cleanly', async () => {
+  const sent = [];
+  let held = 0;
+  const env = {
+    DB: createD1(),
+    khasi: { membership: async () => ({ count: held }) },
+    giftCircuit: { processor: '0x73153e5fd2acac604d49d6ca9fea27b750718f22', id: 20, name: '20.2.101' },
+    giftEval: async (v) => { const d = giftRule(v); return (d.gift ? 1 : 0) | (d.member ? 2 : 0) | (d.vip ? 4 : 0) | (d.trusted ? 8 : 0); },
+    giftSend: async (tx) => { sent.push(tx); return '0x' + String(sent.length).padStart(64, '0'); },
+    giftFrom: '0x00000000000000000000000000000000000091f7',
+  };
+  await env.DB.prepare('INSERT INTO gift_stock(circuit_id) VALUES (30), (31)').run();
+  const W = '0x0000000000000000000000000000000000005e55';
+  const amy = client(env);
+  await amy.post('/api/register', { username: 'giftee', password: 'correct horse' }, { ip: '4.4.4.0' });
+  // a brand-new account with no wallet: not yet
+  let g = (await amy.get('/api/gift')).data;
+  assert.equal(g.enabled, true); assert.equal(g.stockLeft, 2); assert.equal(g.decision.gift, false); assert.match(g.why, /Link a wallet/);
+  await env.DB.prepare('UPDATE users SET wallet = ?, created_at = created_at - 2 * 86400 WHERE username = ?').bind(W, 'giftee').run();
+  assert.equal((await amy.post('/api/gift')).status, 403); // no followers or posts yet
+  await amy.post('/api/posts', { body: 'hello Khasi' });
+  for (let i = 0; i < 5; i++) { const f = client(env); await f.post('/api/register', { username: 'fan_' + i, password: 'correct horse' }, { ip: '4.4.4.' + (i + 1) }); await f.post('/api/users/giftee/follow'); }
+  g = (await amy.get('/api/gift')).data;
+  assert.equal(g.decision.gift, true); assert.equal(g.why, '');
+  const r = await amy.post('/api/gift');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.given.circuit, '30.2.101');
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].to, env.giftCircuit.processor);
+  assert.ok(sent[0].data.startsWith('0x23b872dd') && sent[0].data.includes(W.slice(2)) && sent[0].data.endsWith((30).toString(16).padStart(64, '0')));
+  assert.equal(sent[1].to, W); assert.equal(sent[1].value, GIFT_GAS_WEI);
+  assert.equal((await amy.post('/api/gift')).status, 409);
+  assert.equal((await amy.get('/api/gift')).data.stockLeft, 1);
+  // someone whose wallet already owns a circuit is turned away by the onchain check
+  const bo = client(env);
+  await bo.post('/api/register', { username: 'holder1', password: 'correct horse' }, { ip: '4.4.5.0' });
+  await env.DB.prepare('UPDATE users SET wallet = ?, created_at = created_at - 2 * 86400 WHERE username = ?').bind('0x0000000000000000000000000000000000005e56', 'holder1').run();
+  await bo.post('/api/posts', { body: 'hi' });
+  for (let i = 0; i < 5; i++) { const f = client(env); await f.post('/api/login', { username: 'fan_' + i, password: 'correct horse' }, { ip: '4.4.4.' + (i + 1) }); await f.post('/api/users/holder1/follow'); }
+  held = 1;
+  const h = await bo.post('/api/gift');
+  assert.equal(h.status, 403); assert.match(h.data.error, /already owns/);
+  assert.equal(sent.length, 2);
 });
