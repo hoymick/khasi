@@ -2,7 +2,9 @@ import {
   createKhasi, TESTNET_CHAIN_ID, TESTNET_NODES, TESTNET_EXPLORER, TESTNET_FAUCET, BOARDS, boardEndpoint, CHAIN_ID, CHAIN_HEX, EXPLORER, VIP_MIN_CIRCUITS, BODY_MAX_BYTES,
   isAddress, checksum, parseTapeName, HubChangedError, endpointId, parseEndpointId, TAPESEND_SOURCE,
 } from './social.js';
-import { readMembershipCircuit } from './membership.js';
+import { readMembershipCircuit, MEMBERSHIP_NETLIST } from './membership.js';
+import { TRUST_NETLIST } from './trust.js';
+import { GIFT_V1_NETLIST, GIFT_V2_NETLIST } from './rulebook.js';
 import { createWalletSession } from './wallet-session.js';
 import { SPACES, spaceBySlug } from './spaces.js';
 
@@ -1213,7 +1215,7 @@ async function searchPage(version) {
 }
 
 function onchainTabs(active) {
-  return `<div class="tabs onchain-tabs">${[['explore', 'Explore'], ['circuit', 'Get a circuit'], ['pot', 'Community Pot'], ['founders', 'Founding 50'], ['square', 'Onchain Square'], ['lounge', 'VIP Lounge'], ['inbox', 'Circuit inbox'], ['status', 'Status']].map(([k, l]) => `<button class="filter ${active === k ? 'active' : ''}" data-view="${k}">${l}</button>`).join('')}</div>`;
+  return `<div class="tabs onchain-tabs">${[['explore', 'Explore'], ['circuit', 'Get a circuit'], ['pot', 'Community Pot'], ['founders', 'Founding 50'], ['rules', 'Rulebook'], ['square', 'Onchain Square'], ['lounge', 'VIP Lounge'], ['inbox', 'Circuit inbox'], ['status', 'Status']].map(([k, l]) => `<button class="filter ${active === k ? 'active' : ''}" data-view="${k}">${l}</button>`).join('')}</div>`;
 }
 
 
@@ -1532,6 +1534,64 @@ async function circuitPage(version) {
   go.onclick = run;
 }
 
+// The Rulebook: every chip that enforces a Khasi rule, what it decides, and every change, in the open.
+// Rules change only by taping out a new chip; the old one stays on X Layer for anyone to compare.
+const RULE_CPU = '0x73153e5fd2acac604d49d6ca9fea27b750718f22';
+const RULES = [
+  { id: 13, name: 'Membership Chip', status: 'live', netlist: MEMBERSHIP_NETLIST, size: '23 NAND', io: 'circuits held → MEMBER, VIP',
+    rule: 'You are a MEMBER if your wallet holds at least 1 TapeOut circuit, and a VIP at 3 or more.',
+    uses: 'Badges, the VIP feed and lounge, and <b>who the Community Pot pays</b>: the pot contract calls this chip itself on X Layer.',
+    tx: '0xaaa228c49aa369245ff6b6dcd8079fa0961e0dfc17733400232f5b2c11510eba', when: '5 Dec 2026, 17:08', block: 77717864, owner: '0xa6add5e1448523563fa9505486a3c9698533b676' },
+  { id: 14, name: 'Trust Chip', status: 'live', netlist: TRUST_NETLIST, size: '172 NAND', io: 'circuits, account age, activity, followers, reports, wallet, “follows you” → INBOX, CAN_REQUEST, CAN_POST, TRUSTED',
+    rule: 'Trust points come from circuits, account age, activity, followers and a linked wallet. 3 points (or being followed) reaches inboxes; 4 with a wallet lets you ask for money; 6 with no reports makes you Trusted. 2 reports stop inbox and money requests; 3 mute posting.',
+    uses: 'Whether a message reaches your inbox or Requests, who can ask for money, who is muted, the Trusted badge. Any app can call it.',
+    tx: '0xbdc476add5deefc40de61b3057767ecf6f533e518cbe91b896768ad04544b4ae', when: '6 Dec 2026, 06:39', block: 77766526, owner: '0xa6add5e1448523563fa9505486a3c9698533b676' },
+  { id: 32, name: 'Gift Chip v2', status: 'live', netlist: GIFT_V2_NETLIST, size: '8 NAND + REF 13.2.101 + REF 14.2.101', io: 'the Trust Chip’s 14 inputs → GIFT, MEMBER, VIP, TRUSTED',
+    rule: 'GIFT when the Trust Chip would let you reach inboxes and you own no circuit yet. A chip made of Khasi’s two other chips.',
+    uses: 'Who receives a free first TapeOut circuit from Khasi’s gift wallet.',
+    tx: '0x5ad1e60a3a8765cd931d912c8098f6ee636521cc319672ec903b6c6f04df02c1', when: '6 Dec 2026, 10:53', block: 77781800, owner: '0xd9ef4a13f4af88a81bc0b30f178a505778e624a5',
+    replaces: 21, why: 'v1 also required an account at least a day old, so people who joined today had to wait until tomorrow. v2 drops that gate; every other rule is the same.' },
+  { id: 21, name: 'Gift Chip v1', status: 'retired', netlist: GIFT_V1_NETLIST, size: '13 NAND + REF 13.2.101 + REF 14.2.101', io: 'the Trust Chip’s 14 inputs → GIFT, MEMBER, VIP, TRUSTED',
+    rule: 'GIFT when the Trust Chip would let you reach inboxes, you own no circuit yet, <b>and your account is at least a day old</b>.',
+    uses: 'Decided gifts for 23 minutes on 6 Dec (none given). Replaced by v2; it stays on X Layer so anyone can compare the two.',
+    tx: '0x758500b462ba1351011882a51bc24a4178fb0070211ecc0584399929895c9574', when: '6 Dec 2026, 10:30', block: 77780398, owner: '0xd9ef4a13f4af88a81bc0b30f178a505778e624a5' },
+];
+const RULE_TIMELINE = [
+  ['5 Dec, 17:08', 'Membership Chip 13.2.101 taped out. Khasi’s first rule: who is a member and who is VIP.'],
+  ['6 Dec, 06:39', 'Trust Chip 14.2.101 taped out. Inboxes, money requests and muting move from Khasi’s server to a chip.'],
+  ['6 Dec, 07:10', 'Community Pot deployed. It has no owner and pays only when chip 13.2.101 says MEMBER.'],
+  ['6 Dec, 10:30', 'Gift Chip v1 21.2.101 taped out, built from 13.2.101 and 14.2.101.'],
+  ['6 Dec, 10:53', 'Gift Chip v2 32.2.101 replaces v1: the one-day wait is dropped. The change is a new chip, not a hidden edit.'],
+];
+function rulesPage() {
+  const ok = (h) => `<a class="textlink" href="https://www.oklink.com/xlayer/tx/${h}" target="_blank" rel="noopener">${h.slice(0, 10)}… ↗</a>`;
+  const addr = (a) => `<a class="textlink mono" href="https://www.oklink.com/xlayer/address/${a}" target="_blank" rel="noopener">${short(a)} ↗</a>`;
+  app.innerHTML = `<section class="page rules-page">${onchainTabs('rules')}<div class="eyebrow">EVERY RULE, IN THE OPEN</div><h1>The Khasi <span class="lime">Rulebook</span></h1>
+    <p class="page-intro">Every rule Khasi enforces with a chip, what it decides, and every change. Khasi’s rules change only by taping out a <b>new chip</b>: the old one stays on X Layer forever, so anyone can compare them. There is no hidden admin switch. Press <b>Check on X Layer</b> on any chip to read it back from the chain and compare it with Khasi’s copy, byte for byte.</p>
+    <div class="rules-list">${RULES.map((r, i) => `<article class="form-panel rule-card ${r.status}">
+      <div class="rule-head"><span class="pill ${r.status === 'live' ? 'lime' : ''}">${r.status === 'live' ? 'LIVE' : 'RETIRED'}</span><h2>${r.name} <span class="lime">${r.id}.2.101</span></h2></div>
+      ${r.replaces ? `<p class="rule-change"><b>Replaced ${r.replaces}.2.101.</b> ${r.why}</p>` : ''}
+      <p class="rule-text">${r.rule}</p>
+      <dl class="rule-facts"><div><dt>Decides</dt><dd>${r.uses}</dd></div><div><dt>Inputs → outputs</dt><dd>${r.io}</dd></div><div><dt>Size</dt><dd>${r.size} · ${(r.netlist.length - 2) / 2} bytes</dd></div><div><dt>Taped out</dt><dd>${r.when} · block ${r.block.toLocaleString()} · ${ok(r.tx)}</dd></div><div><dt>Owner</dt><dd>${addr(r.owner)}</dd></div><div><dt>Processor</dt><dd>Genesis CPU X (101) · ${addr(RULE_CPU)}</dd></div></dl>
+      <button class="btn secondary" data-check="${i}">Check on X Layer</button><span class="rule-check" id="rc${i}"></span>
+    </article>`).join('')}</div>
+    <div class="form-panel"><h2>History</h2><ol class="rule-timeline">${RULE_TIMELINE.map(([t, x]) => `<li><b>${t}</b> ${x}</li>`).join('')}</ol></div>
+    <p class="service-note">For builders: <a class="textlink" href="https://github.com/hoymick/khasi/blob/main/docs/TRUST-CHIP.md" target="_blank" rel="noopener">use the Trust Chip in your app ↗</a> · netlists in <a class="textlink" href="https://github.com/hoymick/khasi/tree/main/circuit" target="_blank" rel="noopener">circuit/ ↗</a></p></section>`;
+  bind();
+  $$('[data-check]').forEach((b) => { b.onclick = async () => {
+    const r = RULES[Number(b.dataset.check)], el = $('#rc' + b.dataset.check);
+    b.disabled = true; el.textContent = ' Reading from X Layer…';
+    try {
+      const out = await xlayerCall('eth_call', [{ to: RULE_CPU, data: '0x3fc4be56' + word32(r.id) }, 'latest']);
+      const n = Number(BigInt('0x' + out.slice(66, 130))), stored = '0x' + out.slice(130, 130 + n * 2);
+      const own = '0x' + (await xlayerCall('eth_call', [{ to: RULE_CPU, data: '0x6352211e' + word32(r.id) }, 'latest'])).slice(26);
+      const same = stored.toLowerCase() === r.netlist.toLowerCase();
+      el.innerHTML = same ? ` <b class="lime">✓ Matches byte for byte</b> (${n} bytes) · owner ${short(own)}` : ` <span class="err">✗ Differs from Khasi’s copy</span>`;
+    } catch (e) { el.textContent = ' X Layer didn’t answer. Try again.'; }
+    b.disabled = false;
+  }; });
+}
+
 async function statusPage(version) {
   app.innerHTML = `<section class="page narrow">${onchainTabs('status')}<div class="eyebrow"><span class="small-dot"></span> TAPEOUT STATUS · LIVE FROM X LAYER</div><h1>Is TapeOut <em>safe</em> right now?</h1><p class="page-intro">Khasi checks TapeOut’s contracts on X Layer against TAP-10, the TapeOut spec, every time you open this page. Reads must agree across independent node operators (OKX and dRPC).</p><div id="status" class="status-grid"><p class="page-intro">Reading contracts…</p></div></section>`;
   bind();
@@ -1618,7 +1678,7 @@ async function route() {
   if (!meLoaded) await loadMe();
   if (version !== routeID) return;
   const view = hash.split('=')[0];
-  const section = { communities: 'communities', c: 'communities', square: 'explore', pot: 'explore', circuit: 'explore', founders: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
+  const section = { communities: 'communities', c: 'communities', square: 'explore', pot: 'explore', circuit: 'explore', rules: 'explore', founders: 'explore', lounge: 'explore', inbox: 'explore', tape: 'explore', explore: 'explore', cpu: 'explore', status: 'explore', u: me && hash === 'u=' + me.username ? 'me' : 'search', post: 'home', messages: 'messages', settings: 'me', login: 'me', register: 'me' }[view] || view;
   $$('nav .nav').forEach((b) => b.classList.toggle('active', b.dataset.view === section || (section === 'me' && b.dataset.view === 'me')));
   layout(view, version);
   try {
@@ -1642,6 +1702,7 @@ async function route() {
     else if (hash === 'pot') await potPage(version);
     else if (hash === 'founders') await foundersPage(version);
     else if (hash === 'start') await startPage();
+    else if (hash === 'rules') rulesPage();
     else if (hash === 'circuit') await circuitPage(version);
     else if (hash === 'me') navigate(me ? 'u=' + me.username : 'login');
     else if (hash === 'feed-following' || hash === 'feed-vip') { sessionStorage.setItem('khasi-tab', hash.slice(5)); navigate('home'); }

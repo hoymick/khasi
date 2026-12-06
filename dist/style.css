@@ -477,3 +477,11 @@ footer{display:none}
 @keyframes menuIn{from{transform:translateX(-24px);opacity:.4}to{transform:none;opacity:1}}
 
 @media(max-width:900px){.tb-left{display:flex;align-items:center;gap:8px}}
+
+/* Rulebook */
+.rules-list{display:grid;gap:14px;margin:18px 0}.rule-card h2{margin:0;font-size:26px}.rule-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.rule-card.retired{opacity:.78;border-style:dashed}.rule-text{font-size:17px;line-height:1.6;margin:8px 0 12px}.rule-change{background:#1b2208;border:1px solid #4a5e14;border-radius:10px;padding:10px 14px;margin:6px 0}
+.rule-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px;margin:0 0 14px}.rule-facts dt{font-size:11px;color:#999;letter-spacing:1px;text-transform:uppercase}.rule-facts dd{margin:2px 0 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.rule-check{margin-left:10px;font-size:13px}.rule-timeline{margin:0;padding-left:20px}.rule-timeline li{padding:6px 0;line-height:1.5}
+@media(max-width:700px){.rule-facts{grid-template-columns:1fr}}
+.rule-head .pill{display:inline-block;padding:5px 12px;border-radius:20px;font:800 12px var(--font);letter-spacing:1.5px;border:1px solid #555;color:#bbb}.rule-head .pill.lime{background:#1b2208;border-color:#7d9b1c;color:#c7ff00}
