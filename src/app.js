@@ -961,21 +961,40 @@ async function threadPage(username, version) {
     bind();
   };
   const seen = new Map();
+  let lastMsg = null;
+  // Seen ✓✓ under my newest message once they've opened the chat; "…is typing" while they type to me.
+  const live = (x) => {
+    if (!x) return;
+    const atBottom = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 60;
+    $$('#thread .seen-tag, #thread .typing-ind').forEach((el) => el.remove());
+    if (lastMsg && lastMsg.mine) thread.insertAdjacentHTML('beforeend', x.seenUpTo >= lastMsg.id ? `<div class="seen-tag seen">Seen ✓✓${x.seenAt ? ' · ' + esc(timeAgo(x.seenAt)) : ''}</div>` : '<div class="seen-tag">Sent ✓</div>');
+    if (x.typing) thread.insertAdjacentHTML('beforeend', `<div class="typing-ind"><span class="typing-dots"><i></i><i></i><i></i></span> @${esc(other.username)} is typing…</div>`);
+    if (atBottom) thread.scrollTop = thread.scrollHeight;
+  };
   const add = (list) => {
+    list = list.filter((m) => !seen.has(m.id)); // a message can arrive from both the send and a refresh
     if (!list.length) return;
     list.forEach((m) => seen.set(m.id, m));
     if ($('#no-msgs')) $('#no-msgs').remove();
+    $$('#thread .seen-tag, #thread .typing-ind').forEach((x) => x.remove());
     thread.insertAdjacentHTML('beforeend', list.map((m) => chatBubble(m, other)).join(''));
     lastId = list[list.length - 1].id;
+    lastMsg = list[list.length - 1];
     bindThread();
     const down = () => { thread.scrollTop = thread.scrollHeight; };
-    down(); thread.querySelectorAll('img').forEach((i) => { if (!i.complete) i.addEventListener('load', down, { once: true }); });
+    down(); requestAnimationFrame(down); setTimeout(down, 300); thread.querySelectorAll('img').forEach((i) => { if (!i.complete) i.addEventListener('load', down, { once: true }); });
   };
   add(r.messages);
+  live(r);
   if (!r.messages.length) thread.innerHTML = '<p class="page-intro" id="no-msgs">Say hi 👋</p>';
   const form = $('#dm-form');
   const box = form.elements.body;
-  box.oninput = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 160) + 'px'; };
+  let typedAt = 0;
+  box.oninput = () => {
+    box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 160) + 'px';
+    // Tell the other person we're typing, at most every 3 seconds.
+    if (box.value.trim() && Date.now() - typedAt > 3000) { typedAt = Date.now(); api('POST', `/api/messages/${encodeURIComponent(other.username)}/typing`).catch(() => {}); }
+  };
   box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -1009,8 +1028,8 @@ async function threadPage(username, version) {
   clearInterval(pollTimer);
   pollTimer = setInterval(async () => {
     if (version !== routeID) return clearInterval(pollTimer);
-    try { const n = await api('GET', `/api/messages/${encodeURIComponent(other.username)}?after=${lastId}`); if (version === routeID) add(n.messages); } catch { /* retry next tick */ }
-  }, 6000);
+    try { const n = await api('GET', `/api/messages/${encodeURIComponent(other.username)}?after=${lastId}`); if (version === routeID) { add(n.messages); live(n); } } catch { /* retry next tick */ }
+  }, 3000);
 }
 function payDialog(other, info, done, prefill = null) {
   if (!info.payTo) { modal(`<div class="eyebrow">PAY ON X LAYER</div><h2>@${esc(other.username)} can’t receive yet.</h2><p>Payments go straight to a wallet that person has proved is theirs. @${esc(other.username)} hasn’t linked one. Ask them to open Settings and link their wallet.</p>`); return; }

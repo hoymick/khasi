@@ -724,6 +724,13 @@ export async function handleApi(request, env) {
       const row = await db.prepare("INSERT INTO messages(sender_id, recipient_id, body, kind, meta, req, created_at) VALUES(?, ?, ?, 'payreq', ?, ?, ?) RETURNING id, created_at").bind(me.id, other.id, note, meta, chip.inbox ? 0 : 1, now()).first();
       return json({ message: messageOut({ id: row.id, sender_id: me.id, body: note, kind: 'payreq', meta, created_at: row.created_at }, me.id) }, 201);
     }
+    if (seg[0] === 'messages' && seg[1] && seg[2] === 'typing' && method === 'POST') {
+      need();
+      const other = await userByName(db, seg[1]);
+      if (!other) fail(404, 'No such user.');
+      await db.prepare('INSERT INTO typing(user_id, other_id, at) VALUES(?1, ?2, ?3) ON CONFLICT(user_id, other_id) DO UPDATE SET at = ?3').bind(me.id, other.id, now()).run();
+      return json({ ok: true });
+    }
     if (seg[0] === 'messages' && seg[1]) {
       need();
       const other = await userByName(db, seg[1]);
@@ -732,8 +739,12 @@ export async function handleApi(request, env) {
         const after = Number(url.searchParams.get('after')) || 0;
         const r = await db.prepare('SELECT id, sender_id, body, kind, meta, created_at FROM messages WHERE ((sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)) AND id > ?3 ORDER BY id DESC LIMIT 200').bind(me.id, other.id, after).all();
         await db.prepare('UPDATE messages SET read_at = ? WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL').bind(now(), other.id, me.id).run();
+        // Seen: the newest of my messages they have read. Typing: they typed to me in the last 6 seconds.
+        const sn = await db.prepare('SELECT MAX(id) AS id, MAX(read_at) AS at FROM messages WHERE sender_id = ?1 AND recipient_id = ?2 AND read_at IS NOT NULL').bind(me.id, other.id).first();
+        const ty = await db.prepare('SELECT at FROM typing WHERE user_id = ?1 AND other_id = ?2').bind(other.id, me.id).first();
+        const live = { seenUpTo: sn?.id || 0, seenAt: sn?.at || null, typing: !!ty && now() - ty.at <= 6 };
         const rq = await db.prepare(`SELECT ${REQUEST_SQL.replace(/u\.id/g, '?2')} AS request, EXISTS(SELECT 1 FROM messages WHERE sender_id = ?2 AND recipient_id = ?1) AS theyWrote`).bind(me.id, other.id).first();
-        return json({ user: publicUser(other), messages: r.results.reverse().map((m) => messageOut(m, me.id)), tokens: PAY_TOKENS, testTokens: TESTNET_TOKENS, payTo: other.wallet ? checksum(other.wallet) : null, canPay: !!me.wallet, request: !!(rq.request && rq.theyWrote) });
+        return json({ ...live, user: publicUser(other), messages: r.results.reverse().map((m) => messageOut(m, me.id)), tokens: PAY_TOKENS, testTokens: TESTNET_TOKENS, payTo: other.wallet ? checksum(other.wallet) : null, canPay: !!me.wallet, request: !!(rq.request && rq.theyWrote) });
       }
       if (method === 'POST') {
         if (other.id === me.id) fail(400, 'You can’t message yourself.');
@@ -743,6 +754,7 @@ export async function handleApi(request, env) {
         if (!(await allow(db, 'dm:' + me.id, 60, 600))) fail(429, 'You’re sending messages very fast. Take a short break.');
         const chip = await askTrust(env, db, me, other);
         const row = await db.prepare('INSERT INTO messages(sender_id, recipient_id, body, created_at, req) VALUES(?, ?, ?, ?, ?) RETURNING id, created_at').bind(me.id, other.id, body, now(), chip.inbox ? 0 : 1).first();
+        await db.prepare('DELETE FROM typing WHERE user_id = ? AND other_id = ?').bind(me.id, other.id).run();
         return json({ message: { id: row.id, kind: 'text', body, createdAt: row.created_at, mine: true }, chip: { inbox: chip.inbox, by: chip.by } }, 201);
       }
     }

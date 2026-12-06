@@ -659,3 +659,20 @@ test('free circuit: a missed X Layer read is retried instead of failing the gift
   const r = await a.post('/api/gift');
   assert.equal(r.status, 200); assert.equal(r.data.given.circuit, '40.2.101'); assert.equal(sent.length, 2);
 });
+
+test('chats show Seen and "is typing"', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env);
+  await a.post('/api/register', { username: 'seen_a', password: 'correct horse' }, { ip: '8.8.8.1' });
+  await b.post('/api/register', { username: 'seen_b', password: 'correct horse' }, { ip: '8.8.8.2' });
+  await a.post('/api/users/seen_b/follow'); await b.post('/api/users/seen_a/follow');
+  const m = (await a.post('/api/messages/seen_b', { body: 'hello' })).data.message;
+  assert.equal((await a.get('/api/messages/seen_b')).data.seenUpTo, 0, 'not seen yet');
+  await b.post('/api/messages/seen_a/typing');
+  assert.equal((await a.get('/api/messages/seen_b')).data.typing, true, 'b is typing');
+  await b.get('/api/messages/seen_a'); // b opens the chat
+  const after = (await a.get('/api/messages/seen_b')).data;
+  assert.equal(after.seenUpTo, m.id);
+  await b.post('/api/messages/seen_a', { body: 'hi back' });
+  assert.equal((await a.get('/api/messages/seen_b')).data.typing, false, 'sending clears typing');
+});

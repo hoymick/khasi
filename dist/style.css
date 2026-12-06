@@ -489,7 +489,24 @@ footer{display:none}
 .page.chat-page{display:flex;flex-direction:column;height:calc(100dvh - 148px);min-height:440px;padding-top:12px;padding-bottom:12px}
 .chat-page>.textbtn{align-self:flex-start}
 .chat-page .chat-head{flex:none;margin-top:8px}
-.chat-page .thread{flex:1 1 auto;min-height:0;max-height:none;margin:10px 0;padding:16px 14px;border:1px solid #2a2b31;border-radius:18px;background:#0c0d11d9;box-shadow:inset 0 0 40px #0006;scroll-behavior:smooth;overscroll-behavior:contain}
+.chat-page .thread{flex:1 1 auto;min-height:0;max-height:none;margin:10px 0;padding:16px 14px;border:1px solid #2a2b31;border-radius:18px;background:#0c0d11d9;box-shadow:inset 0 0 40px #0006;overscroll-behavior:contain}
 .chat-page .composer{flex:none;margin:0}
 .chat-page .dm-request{flex:none}
 @media(max-width:650px){.page.chat-page{height:calc(100dvh - 156px);min-height:380px;padding-top:6px}.chat-page .thread{padding:12px 8px;border-radius:14px}.chat-page .composer-note{display:none}}
+/* Chat: narrower column, slimmer header and composer, so the conversation gets the height */
+.page.chat-page{max-width:760px;margin-left:auto;margin-right:auto;height:calc(100dvh - 120px)}
+.chat-page .chat-head{padding:10px 16px}
+.chat-page .chat-head .avatar{width:40px;height:40px}
+.chat-page .composer{padding:12px 14px}
+.chat-page .composer-row textarea{min-height:42px;padding:10px 12px}
+.chat-page .composer-foot{margin-top:8px}
+.chat-page .composer-tools .tool,.chat-page .composer-foot .btn{min-height:40px;padding-top:8px;padding-bottom:8px}
+.chat-page .composer-note{font-size:11px;line-height:1.5;margin-top:6px}
+.chat-page .bubble{max-width:78%}
+@media(max-width:650px){.page.chat-page{height:calc(100dvh - 150px)}}
+
+/* Seen and typing in chats */
+.seen-tag{align-self:flex-end;font-size:11px;color:#9a9aa2;margin:-4px 6px 2px}.seen-tag.seen{color:#c7ff00}
+.typing-ind{align-self:flex-start;display:flex;align-items:center;gap:8px;font-size:12px;color:#aaa;padding:8px 14px;border-radius:18px;background:#1c1d22;border:1px solid #303138}
+.typing-dots{display:inline-flex;gap:3px}.typing-dots i{width:6px;height:6px;border-radius:50%;background:#c7ff00;animation:tdot 1.2s infinite}.typing-dots i:nth-child(2){animation-delay:.2s}.typing-dots i:nth-child(3){animation-delay:.4s}
+@keyframes tdot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
