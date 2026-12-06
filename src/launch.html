@@ -102,7 +102,7 @@ async function ensureChain() {
   if (parseInt(id, 16) === CHAIN) return;
   try { await wallet.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN_HEX }] }); }
   catch (e) {
-    if (e.code !== 4902) throw e;
+    if (e.code !== 4902 && !/unrecognized chain|wallet_addEthereumChain/i.test(e.message || '')) throw e;
     await wallet.request({ method: 'wallet_addEthereumChain', params: [{ chainId: CHAIN_HEX, chainName: 'X Layer', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: [NODES[0]], blockExplorerUrls: [EXPLORER] }] });
   }
 }

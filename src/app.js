@@ -251,7 +251,7 @@ async function chainOK() {
   if (Number(await provider.request({ method: 'eth_chainId' })) !== CHAIN_ID) {
     try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN_HEX }] }); }
     catch (e) {
-      if (Number(e.code) !== 4902) throw e;
+      if (!missingChain(e)) throw e;
       await provider.request({ method: 'wallet_addEthereumChain', params: [{ chainId: CHAIN_HEX, chainName: 'X Layer', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: ['https://rpc.xlayer.tech'], blockExplorerUrls: [EXPLORER] }] });
     }
   }
@@ -260,6 +260,13 @@ async function chainOK() {
   if (provider !== injected || lower(accounts[0]) !== lower(account)) throw Error('Your wallet account changed. Reconnect and try again.');
 }
 
+// Wallets say "this network isn't added" in different ways: code 4902, a wrapped 4902,
+// or only a message ("Unrecognized chain ID … wallet_addEthereumChain"). Treat all as "add it".
+function missingChain(e) {
+  const codes = [e?.code, e?.data?.originalError?.code, e?.data?.code, e?.error?.code].map(Number);
+  if (codes.includes(4001)) return false;
+  return codes.includes(4902) || /unrecognized chain|unknown chain|not been added|wallet_addEthereumChain|chain .*not (found|supported)/i.test(String(e?.message || e?.data?.originalError?.message || ''));
+}
 async function testnetOK() {
   const provider = injected;
   if (!provider || !address) throw Error('Connect your wallet first.');
@@ -267,11 +274,12 @@ async function testnetOK() {
   if (Number(await provider.request({ method: 'eth_chainId' })) !== TESTNET_CHAIN_ID) {
     try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }); }
     catch (e) {
-      if (Number(e.code) !== 4902) throw e;
-      await provider.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex, chainName: 'X Layer Testnet', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: [TESTNET_NODES[0]], blockExplorerUrls: [TESTNET_EXPLORER] }] });
+      if (!missingChain(e)) throw e;
+      await provider.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex, chainName: 'X Layer Testnet', nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 }, rpcUrls: TESTNET_NODES, blockExplorerUrls: [TESTNET_EXPLORER] }] });
+      await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }).catch(() => {});
     }
   }
-  if (Number(await provider.request({ method: 'eth_chainId' })) !== TESTNET_CHAIN_ID) throw Error('Switch your wallet to X Layer testnet (chain 1952).');
+  if (Number(await provider.request({ method: 'eth_chainId' })) !== TESTNET_CHAIN_ID) throw Error('Your wallet didn’t switch to X Layer testnet. Open your wallet, pick the network “X Layer Testnet” (chain 1952), then press the button again.');
 }
 
 // ---------- posting ----------
