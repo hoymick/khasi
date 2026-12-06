@@ -1066,14 +1066,14 @@ function payDialog(other, info, done, prefill = null) {
       const hash = await injected.request({ method: 'eth_sendTransaction', params: [tx] });
       status('Sent. Waiting for X Layer to confirm…');
       let receipt = null;
-      for (let i = 0; i < 90 && !receipt; i++) { await new Promise((res) => setTimeout(res, 2000)); receipt = test ? await xlayerCall('eth_getTransactionReceipt', [hash], TESTNET_NODES).catch(() => null) : await khasi.receipt(hash); }
+      for (let i = 0; i < 180 && !receipt; i++) { await new Promise((res) => setTimeout(res, i ? 1000 : 600)); receipt = test ? await xlayerCall('eth_getTransactionReceipt', [hash], TESTNET_NODES).catch(() => null) : await khasi.receipt(hash); }
       if (!receipt) throw Error(`Still confirming. Your transaction is ${hash}.`);
       if (receipt.status !== '0x1') throw Error('The payment failed on X Layer. No money moved except gas.');
       status('Confirmed. Adding it to the chat…');
       let message = null;
-      for (let i = 0; i < 10 && !message; i++) {
+      for (let i = 0; i < 20 && !message; i++) {
         try { message = (await api('POST', `/api/messages/${encodeURIComponent(other.username)}/payment`, { tx: hash, note: f.elements.note.value, ...(test ? { network: 'testnet' } : {}) })).message; }
-        catch (err) { if (err.status !== 409 || /already/.test(err.message)) throw err; await new Promise((res) => setTimeout(res, 3000)); }
+        catch (err) { if (err.status !== 409 || /already/.test(err.message)) throw err; status('Confirmed on X Layer. Khasi is double-checking it on a second node…'); await new Promise((res) => setTimeout(res, 1500)); }
       }
       if (!message) throw Error(`Your payment went through (${hash}), but Khasi couldn’t show it in the chat yet. Reload in a minute.`);
       dialog.close(); done(message); toast(`Sent ${message.payment.display} ${test ? 'test ' : ''}${message.payment.symbol} to @${other.username}.`);
