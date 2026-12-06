@@ -136,7 +136,7 @@ async function potClaims(db) {
   if (now() - row.checked_at < 60) return out();
   try {
     const head = parseInt(await xl('eth_blockNumber', []), 16);
-    const to = Math.min(head, row.block + 2000), logs = [];
+    const to = Math.min(head, row.block + 500), logs = [];
     let done = row.block;
     // One range at a time: the public node turns away bursts, so stop at the first refusal and keep what was read.
     for (let f = row.block + 1; f <= to; f += 100) {
