@@ -4,7 +4,9 @@
 
 Three taped-out circuits on X Layer run Khasi's rules. One controls an ownerless pot of OKB that has already paid two wallets. The Gift Chip is **a chip made of chips**: it includes the other two and decides who gets a free TapeOut circuit from Khasi. Anyone can join with a username and password.
 
-**30 seconds for judges:** [watch the demo](https://www.youtube.com/watch?v=Yw5-0Fuwg0g) · open [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi) and tap **How the Trust Chip sees @sisi** (a chip decides, on X Layer, live) · open the [Community Pot](https://khasi.hoymick240.workers.dev/#pot) and its [first](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b) and [second](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6) payouts.
+**New since the demo video:** [watch what's new in 2 minutes](https://youtu.be/g0TIXkJgJko): the Trust Chip, the Community Pot paying wallets, and the Gift Chip giving free circuits.
+
+**30 seconds for judges:** [watch what's new](https://youtu.be/g0TIXkJgJko) (or the [original demo](https://www.youtube.com/watch?v=Yw5-0Fuwg0g)) · open [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi) and tap **How the Trust Chip sees @sisi** (a chip decides, on X Layer, live) · open the [Community Pot](https://khasi.hoymick240.workers.dev/#pot) and its [first](https://www.oklink.com/xlayer/tx/0x7abb7cbe97bd3f75b87bbd0d04f7c8307d52af8f2f700cb518203ef49bbcd66b) and [second](https://www.oklink.com/xlayer/tx/0xf13eda9ab16ba75d4002c4252747bb07ccc0c41fd8a89d2126297e256cef66c6) payouts.
 
 | | |
 |---|---|
@@ -14,13 +16,13 @@ Three taped-out circuits on X Layer run Khasi's rules. One controls an ownerless
 | **Circuit owner** | [`0xa6add5e1448523563fa9505486a3c9698533b676`](https://www.oklink.com/xlayer/address/0xa6add5e1448523563fa9505486a3c9698533b676) |
 | **Container** | [`0x72b48a90a929339e62fd1333e3a16ae9c392933e`](https://www.oklink.com/xlayer/address/0x72b48a90a929339e62fd1333e3a16ae9c392933e) |
 | **X** | [@Khasiontape](https://x.com/Khasiontape) |
-| **Demo video** | [Watch the 2:40 demo on YouTube](https://www.youtube.com/watch?v=Yw5-0Fuwg0g) |
+| **Demo videos** | [What's new, 2:13](https://youtu.be/g0TIXkJgJko) · [original 2:40 demo](https://www.youtube.com/watch?v=Yw5-0Fuwg0g) |
 
 Built for **X Layer TapeOut Accelerate** (Build X Series).
 
 ## Judges, start here (2 minutes, no wallet)
 
-1. **Watch the 2:40 demo:** https://www.youtube.com/watch?v=Yw5-0Fuwg0g
+1. **Watch what's new (2:13):** https://youtu.be/g0TIXkJgJko. The original 2:40 demo: https://www.youtube.com/watch?v=Yw5-0Fuwg0g
 2. **Join:** open https://khasi.hoymick240.workers.dev, tap **Create new account**, pick a username and password. No wallet.
 3. **See a chip decide:** open any profile, e.g. [@sisi](https://khasi.hoymick240.workers.dev/#u=sisi), and tap **How the Trust Chip sees @sisi**. Every input Khasi feeds the chip, every answer, and whether X Layer decided it.
 4. **Feel it:** message someone. The Trust Chip decides whether it lands in their inbox or their **Requests**. A brand-new account can't ask strangers for money until the chip says so.

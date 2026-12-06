@@ -139,3 +139,8 @@ Circuit **21.2.101** is built from Khasi's two chips with TapeOut's REF element:
 **Update:** Gift Chip v2, **32.2.101** ([tapeout](https://www.oklink.com/xlayer/tx/0x5ad1e60a3a8765cd931d912c8098f6ee636521cc319672ec903b6c6f04df02c1)), drops the one-day age gate so newcomers can claim instantly: GIFT = Trust Chip INBOX and not MEMBER. The app now uses v2.
 
 First free circuit: @Favour received 22.2.101 ([transfer](https://www.oklink.com/xlayer/tx/0xa4bbc2c6e031a04492134daadbc4e3a91001a77ee03116bedc17eeeef5f501e7)), decided by the Gift Chip 32.2.101.
+
+
+## Video: what's new since the demo
+
+https://youtu.be/g0TIXkJgJko (2:13): the Trust Chip, the Community Pot and its payouts, the Gift Chip and the first free circuit.
