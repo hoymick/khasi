@@ -122,11 +122,11 @@ const POT_ADDRESS = (typeof KHASI_POT !== 'undefined' && KHASI_POT) || null;
 const POT_FROM_BLOCK = '0x' + (77768370).toString(16);
 // ----- free first circuit, decided by the Khasi Gift Chip (a circuit that REFs 13.2.101 and 14.2.101) -----
 const GIFT_CIRCUIT = (typeof KHASI_GIFT_CIRCUIT !== 'undefined' && KHASI_GIFT_CIRCUIT) || null;
-export const GIFT_GAS_WEI = 50_000_000_000_000n; // 0.00005 OKB, enough for a first pot claim
+export const GIFT_GAS_WEI = 20_000_000_000_000n; // 0.00002 OKB, about five pot claims' worth of gas
 /** The Gift Chip's rule, in plain JavaScript, for previews and tests. Bit 0 GIFT, 1 MEMBER, 2 VIP, 3 TRUSTED. */
 export function giftRule(v) {
-  const t = trustRule(v), m = membershipRule(v & 15), age = (v >> 4) & 3;
-  return { gift: t.inbox && !m.member && age > 0, member: m.member, vip: m.vip, trusted: t.trusted };
+  const t = trustRule(v), m = membershipRule(v & 15);
+  return { gift: t.inbox && !m.member, member: m.member, vip: m.vip, trusted: t.trusted };
 }
 async function askGiftChip(env, v) {
   const local = giftRule(v);
@@ -276,7 +276,6 @@ export async function handleApi(request, env) {
       try { d = await askGiftChip(env, input); } catch { if (method === 'GET') return json({ ...base, decision: null }); fail(503, 'X Layer did not answer. Try again in a moment.'); }
       const why = !me.wallet ? 'Link a wallet in Settings first: that is where your circuit goes.'
         : d.member ? 'You already own a TapeOut circuit, so the chip keeps gifts for newcomers.'
-        : facts.ageSeconds < DAY ? 'Your account needs to be at least a day old.'
         : !d.gift ? 'The Trust Chip doesn’t let you reach inboxes yet: get 5 followers and make a post (with a linked wallet), and have fewer than 2 reports.'
         : '';
       const out = { ...base, decision: { gift: d.gift, member: d.member, vip: d.vip, trusted: d.trusted, by: d.by }, facts: explainInputs(input), why };

@@ -32,12 +32,12 @@ const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523
 const idOf = (rc) => Number(BigInt(rc.logs.find((l) => l.address.toLowerCase() === CPU && l.topics[0] === TRANSFER).topics[3]));
 // how many gift circuits the balance allows: tapeout fee + gas money for the recipient + about 0.00002 OKB of gas each
 const nandFixed = 700_000_000_000_000n, perGift = fee + GIFT_GAS + 20_000_000_000_000n;
-const N = Math.min(MAX, Number((bal - KEEP - nandFixed - fee - 20_000_000_000_000n) / perGift));
-if (N < 1) throw new Error(`Balance ${Number(bal) / 1e18} OKB is not enough.`);
+const N = process.env.CHIP_ONLY ? 0 : Math.min(MAX, Number((bal - KEEP - nandFixed - fee - 20_000_000_000_000n) / perGift));
+if (!process.env.CHIP_ONLY && N < 1) throw new Error(`Balance ${Number(bal) / 1e18} OKB is not enough.`);
 console.error(`wallet ${ME} balance ${Number(bal) / 1e18} OKB: Gift Chip + ${N} gift circuits`);
 const need = BigInt(G.nands + N), md = '0x1b2ef1ca' + word(0) + word(need);
 const ok = async (v) => { try { await rpc('eth_call', [{ from: ME, to: T, data: md, value: '0x' + v.toString(16) }, 'latest']); return true; } catch { return false; } };
-let hi = 10n ** 16n, lo = 0n;
+let hi = bal - 10n ** 14n, lo = 0n;
 if (!(await ok(hi))) throw new Error('transistor mint dry run failed');
 while (hi - lo > 10n ** 9n) { const m = (lo + hi) / 2n; if (await ok(m)) hi = m; else lo = m; }
 const out = { wallet: ME, txs: [] };

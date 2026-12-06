@@ -1427,7 +1427,7 @@ async function giftPanel(version) {
   const el = $('#gift-panel'); el.hidden = false;
   const link = (h) => `<a class="textlink" href="https://www.oklink.com/xlayer/tx/${h}" target="_blank" rel="noopener">${h.slice(0, 10)}… ↗</a>`;
   const chipLink = `<a class="textlink" href="#cpu=101">${esc(g.chip.name)}</a>`;
-  const head = `<div class="eyebrow">FREE · DECIDED ONCHAIN BY THE KHASI GIFT CHIP ${esc(g.chip.name)}</div><h3>Your first circuit, free from Khasi</h3><p class="service-note">The Gift Chip ${chipLink} is a circuit made of Khasi’s two chips: it includes the membership chip 13.2.101 and the Trust Chip 14.2.101. It says yes when the Trust Chip would let you reach inboxes, you don’t own a circuit yet, and your account is at least a day old. ${g.stockLeft} left.</p>`;
+  const head = `<div class="eyebrow">FREE · DECIDED ONCHAIN BY THE KHASI GIFT CHIP ${esc(g.chip.name)}</div><h3>Your first circuit, free from Khasi</h3><p class="service-note">The Gift Chip ${chipLink} is a circuit made of Khasi’s two chips: it includes the membership chip 13.2.101 and the Trust Chip 14.2.101. It says yes when the Trust Chip would let you reach inboxes and you don’t own a circuit yet. ${g.stockLeft} left.</p>`;
   if (g.given) { el.innerHTML = head + `<p><b class="lime">✓ You received ${esc(g.given.circuit)}.</b> Circuit ${link(g.given.tx)}${g.given.gasTx ? ` · gas for your first claim ${link(g.given.gasTx)}` : ''}</p><button class="btn" data-view="pot">Claim from the Community Pot →</button>`; bind(); return; }
   if (!me) { el.innerHTML = head + '<button class="btn" data-view="register">Sign up to get yours</button>'; bind(); return; }
   const d = g.decision;

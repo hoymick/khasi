@@ -602,7 +602,7 @@ test('free first circuit: the Gift Chip decides, one per person and wallet, stoc
   // a brand-new account with no wallet: not yet
   let g = (await amy.get('/api/gift')).data;
   assert.equal(g.enabled, true); assert.equal(g.stockLeft, 2); assert.equal(g.decision.gift, false); assert.match(g.why, /Link a wallet/);
-  await env.DB.prepare('UPDATE users SET wallet = ?, created_at = created_at - 2 * 86400 WHERE username = ?').bind(W, 'giftee').run();
+  await env.DB.prepare('UPDATE users SET wallet = ? WHERE username = ?').bind(W, 'giftee').run();
   assert.equal((await amy.post('/api/gift')).status, 403); // no followers or posts yet
   await amy.post('/api/posts', { body: 'hello Khasi' });
   for (let i = 0; i < 5; i++) { const f = client(env); await f.post('/api/register', { username: 'fan_' + i, password: 'correct horse' }, { ip: '4.4.4.' + (i + 1) }); await f.post('/api/users/giftee/follow'); }

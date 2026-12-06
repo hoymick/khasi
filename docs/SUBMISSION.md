@@ -134,3 +134,6 @@ An ownerless OKB pot on X Layer that only chip 13.2.101 can pay out of: [`0x8964
 ## Gift Chip and free first circuits (added 6 Dec)
 
 Circuit **21.2.101** is built from Khasi's two chips with TapeOut's REF element: it includes the membership chip 13.2.101 and the Trust Chip 14.2.101 and adds 13 NAND gates. Its GIFT output decides who receives a free first circuit from Khasi's gift wallet ([`0xd9ef…24a5`](https://www.oklink.com/xlayer/address/0xd9ef4a13f4af88a81bc0b30f178a505778e624a5)): the Trust Chip would let you reach inboxes, you own no circuit yet, and your account is at least a day old. Taped out in [`0x758500b4…`](https://www.oklink.com/xlayer/tx/0x758500b462ba1351011882a51bc24a4178fb0070211ecc0584399929895c9574); 10 gift circuits (22–31.2.101) are in stock. In the app: **Explore TapeOut → Get a circuit**.
+
+
+**Update:** Gift Chip v2, **32.2.101** ([tapeout](https://www.oklink.com/xlayer/tx/0x5ad1e60a3a8765cd931d912c8098f6ee636521cc319672ec903b6c6f04df02c1)), drops the one-day age gate so newcomers can claim instantly: GIFT = Trust Chip INBOX and not MEMBER. The app now uses v2.
