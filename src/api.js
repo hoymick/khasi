@@ -160,7 +160,8 @@ export function publicUser(u, extra = {}) {
     ...extra,
   };
 }
-const selfUser = (u) => publicUser(u, { wallet: u.wallet ? checksum(u.wallet) : null, processors: u.wallet && u.processors ? u.processors.split(',').filter(Boolean).map(Number) : [] });
+export const USERNAME_DAYS = 30;
+const selfUser = (u) => publicUser(u, { usernameNext: u.username_at ? u.username_at + USERNAME_DAYS * 86400 : null, wallet: u.wallet ? checksum(u.wallet) : null, processors: u.wallet && u.processors ? u.processors.split(',').filter(Boolean).map(Number) : [] });
 
 const POST_SELECT = `SELECT p.id, p.parent_id, p.body, p.created_at, p.deleted, p.onchain_tx, p.onchain_from, p.community, p.space, u.processors,
   u.username, u.display_name, u.wallet, u.circuits, u.circuit_name, u.circuit_label, u.avatar_at, u.role,
@@ -288,6 +289,22 @@ export async function handleApi(request, env) {
       const displayName = cleanText(b.displayName, LIMITS.displayName, { multiline: false, field: 'Display name' }) || me.username;
       const bio = cleanText(b.bio, LIMITS.bio, { field: 'Bio' });
       const row = await db.prepare('UPDATE users SET display_name = ?, bio = ? WHERE id = ? RETURNING *').bind(displayName, bio, me.id).first();
+      return json({ user: selfUser(row) });
+    }
+
+    if (path === '/api/username' && method === 'POST') {
+      need();
+      const b = await readBody(request);
+      const username = validUsername(b.username);
+      if (username === me.username) fail(400, 'That is already your username.');
+      if (me.username_at && now() < me.username_at + USERNAME_DAYS * 86400) {
+        const next = new Date((me.username_at + USERNAME_DAYS * 86400) * 1000).toISOString().slice(0, 10);
+        fail(429, `You can change your username once every ${USERNAME_DAYS} days. Next change: ${next}.`);
+      }
+      const other = await userByName(db, username);
+      if (other && other.id !== me.id) fail(409, 'That username is taken.');
+      let row;
+      try { row = await db.prepare('UPDATE users SET username = ?, username_at = ? WHERE id = ? RETURNING *').bind(username, now(), me.id).first(); } catch { fail(409, 'That username is taken.'); }
       return json({ user: selfUser(row) });
     }
 

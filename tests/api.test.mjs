@@ -564,3 +564,22 @@ test('invite links, Founding numbers and public stats', async () => {
   assert.equal((await c.get('/api/users/friend1')).data.user.founder, 2);
   assert.equal((await client(env).get('/api/stats')).data.me, null);
 });
+
+test('username can change once every 30 days, keeping posts and followers', async () => {
+  const env = envWith();
+  const a = client(env), b = client(env);
+  await a.post('/api/register', { username: 'oldname1', password: 'correct horse' }, { ip: '3.3.3.1' });
+  await b.post('/api/register', { username: 'taken_1', password: 'correct horse' }, { ip: '3.3.3.2' });
+  await b.post('/api/users/oldname1/follow');
+  assert.equal((await a.post('/api/username', { username: 'taken_1' })).status, 409);
+  assert.equal((await a.post('/api/username', { username: 'khasi' })).status, 400);
+  const ok = await a.post('/api/username', { username: 'newname1' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.user.username, 'newname1');
+  assert.ok(ok.data.user.usernameNext > Date.now() / 1000 + 29 * 86400);
+  assert.equal((await a.get('/api/users/newname1')).data.user.followers, 1);
+  assert.equal((await a.get('/api/users/oldname1')).status, 404);
+  const again = await a.post('/api/username', { username: 'third_1' });
+  assert.equal(again.status, 429);
+  assert.match(again.data.error, /once every 30 days/);
+});
