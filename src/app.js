@@ -184,6 +184,15 @@ function ruleText(by) {
   if (c) return 'Decided by the Khasi Membership circuit’s netlist, run locally because the X Layer read did not go through.';
   return 'Decided by the Khasi Membership netlist (23 NAND gates), run locally. It moves onchain once the circuit is taped out.';
 }
+// On a phone the wallet lives in its own app: offer to reopen this exact page in the wallet app's browser.
+function noWalletHelp() {
+  const here = location.href, mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const okx = 'okx://wallet/dapp/url?dappUrl=' + encodeURIComponent(here);
+  const mm = 'https://metamask.app.link/dapp/' + here.replace(/^https?:\/\//, '');
+  return mobile
+    ? `<p>On a phone, your wallet lives in its own app. Open Khasi inside it, then log in once more there and connect:</p><a class="btn fullwidth" href="${esc(okx)}">Open in OKX Wallet ↗</a><a class="btn secondary fullwidth" style="margin-top:10px" href="${esc(mm)}">Open in MetaMask ↗</a><p class="service-note">Or open your wallet app, go to its browser (OKX: Discover; MetaMask: Browser) and visit <b>${esc(location.host)}</b>.</p>`
+    : '<p>No wallet extension found. Install OKX Wallet or MetaMask in this browser, or open Khasi in your wallet app’s browser on your phone.</p>';
+}
 function walletOptions() {
   if (address) {
     walletPickerOpen = false;
@@ -221,7 +230,7 @@ async function restoreWallet() {
 }
 function renderWalletPicker() {
   const opts = walletChoices();
-  modal(`<div class="eyebrow">YOUR CIRCUIT IS YOUR CARD</div><h2>Connect your wallet.</h2><p>Choose the wallet that holds your TapeOut circuit. Khasi asks for your address only. Checking membership needs no signature and no transaction.</p><div id="wallet-choices">${opts.map((o, i) => `<button class="wallet-option" data-provider="${i}">${esc(o.info.name)} <span>↗</span></button>`).join('') || '<p>No wallet extension found. Open this site in your wallet’s browser, or install an EVM wallet.</p>'}</div><p id="wallet-connect-status" role="status"></p>`);
+  modal(`<div class="eyebrow">YOUR CIRCUIT IS YOUR CARD</div><h2>Connect your wallet.</h2><p>Choose the wallet that holds your TapeOut circuit. Khasi asks for your address only. Checking membership needs no signature and no transaction.</p><div id="wallet-choices">${opts.map((o, i) => `<button class="wallet-option" data-provider="${i}">${esc(o.info.name)} <span>↗</span></button>`).join('') || noWalletHelp()}</div><p id="wallet-connect-status" role="status"></p>`);
   $$('[data-provider]').forEach((b) => {
     b.onclick = async () => {
       const provider = opts[Number(b.dataset.provider)]?.provider;
