@@ -475,3 +475,5 @@ footer{display:none}
   body.menu-open{overflow:hidden}
 }
 @keyframes menuIn{from{transform:translateX(-24px);opacity:.4}to{transform:none;opacity:1}}
+
+@media(max-width:900px){.tb-left{display:flex;align-items:center;gap:8px}}
