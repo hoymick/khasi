@@ -24,14 +24,14 @@ export function createWalletSession({isAddress,getAddress,onChange=()=>{}}){
     if(provider===selected&&epoch===version&&revision===readRevision){const next=account(accounts);if(next!==address||status!==(next?'connected':'disconnected')){address=next;status=address?'connected':'disconnected';emit('refresh');}}
     return snapshot();
   }
-  function connect(next,{renew=false}={}){
+  function connect(next,{renew=false,renewTimeout=12000}={}){
     if(!next||typeof next.request!=='function')return Promise.reject(Error('This wallet is not available. Reopen its extension and try again.'));
     if(pending&&provider===next)return pending;
     choose(next);const selected=provider,version=epoch;status='connecting';emit('connecting');
     let operation;
     operation=(async()=>{
       try{
-        if(renew){try{await selected.request({method:'wallet_requestPermissions',params:[{eth_accounts:{}}]});}catch(error){if(![-32601,4200].includes(Number(error?.code)))throw error;}if(provider!==selected||epoch!==version)return snapshot();}
+        if(renew){try{await Promise.race([selected.request({method:'wallet_requestPermissions',params:[{eth_accounts:{}}]}),new Promise(r=>setTimeout(r,renewTimeout))]);}catch(error){if(![-32601,4200,-32603].includes(Number(error?.code)))throw error;}if(provider!==selected||epoch!==version)return snapshot();}
         // Explicit user intent: refresh authorization even when eth_accounts has cached data.
         let accounts=await selected.request({method:'eth_requestAccounts'});
         if(provider!==selected||epoch!==version)return snapshot();

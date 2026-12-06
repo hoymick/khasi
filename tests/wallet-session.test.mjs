@@ -84,3 +84,10 @@ test('disconnect revokes the site permission, and an explicit connect asks the w
   assert.ok(calls.includes('wallet_requestPermissions'));
   assert.equal(again.address, '0x2222222222222222222222222222222222222222');
 });
+
+test('a wallet that never answers the account-picker request does not hang Connect', async () => {
+  const p = { request: ({ method }) => method === 'wallet_requestPermissions' ? new Promise(() => {}) : Promise.resolve(['0x3333333333333333333333333333333333333333']), on() {}, removeListener() {} };
+  const s = createWalletSession({ isAddress: (a) => /^0x[0-9a-f]{40}$/i.test(a), getAddress: (a) => a.toLowerCase() });
+  const r = await s.connect(p, { renew: true, renewTimeout: 50 });
+  assert.equal(r.address, '0x3333333333333333333333333333333333333333');
+});

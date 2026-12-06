@@ -465,3 +465,13 @@ footer{display:none}
 .onchain-tabs{flex-wrap:wrap}
 
 .gift-panel{border-color:#7d9b1c;background:linear-gradient(180deg,#1b220855,#12131700)}.gift-panel h3{margin:6px 0}
+
+/* Phone and tablet menu: the sidebar as a slide-in panel */
+.menu-btn{display:none}.menu-scrim{display:none}
+@media(max-width:900px){
+  .menu-btn:not([hidden]){display:grid}
+  body.menu-open .leftbar{display:block;position:fixed;top:0;bottom:0;left:0;width:min(330px,86vw);z-index:60;overflow-y:auto;background:#0b0c10;padding:18px 14px 40px;border-right:1px solid #2a2b31;box-shadow:20px 0 60px #000c;animation:menuIn .18s ease-out}
+  body.menu-open .menu-scrim{display:block;position:fixed;inset:0;z-index:59;background:#000a;backdrop-filter:blur(3px)}
+  body.menu-open{overflow:hidden}
+}
+@keyframes menuIn{from{transform:translateX(-24px);opacity:.4}to{transform:none;opacity:1}}

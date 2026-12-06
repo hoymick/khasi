@@ -236,7 +236,7 @@ function renderWalletPicker() {
       const provider = opts[Number(b.dataset.provider)]?.provider;
       $$('[data-provider]').forEach((x) => { x.disabled = true; });
       $('#wallet-connect-status').textContent = 'Check your wallet to finish connecting…';
-      try { const s = await walletSession.connect(provider, { renew: true }); if (s.address) { store.set('khasi-wallet', walletKey(opts[Number(b.dataset.provider)])); walletPickerOpen = false; if (dialog.open) dialog.close(); toast('Wallet connected. Checking your circuits…'); } }
+      try { const s = await walletSession.connect(provider, { renew: !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) }); if (s.address) { store.set('khasi-wallet', walletKey(opts[Number(b.dataset.provider)])); walletPickerOpen = false; if (dialog.open) dialog.close(); toast('Wallet connected. Checking your circuits…'); } }
       catch (e) { const m = errorText(e); toast(m); if ($('#wallet-connect-status')) $('#wallet-connect-status').textContent = m; }
       finally { $$('[data-provider]').forEach((x) => { x.disabled = false; }); }
     };
@@ -1581,9 +1581,20 @@ function accountMenu(anchor) {
 
 // ---------- router ----------
 // Facebook-style shell: left menu for signed-in users, right column (people to follow) on Home.
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open);
+  if ($('#menu-btn')) $('#menu-btn').setAttribute('aria-expanded', String(open));
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#menu-btn')) { setMenu(!document.body.classList.contains('menu-open')); return; }
+  if (e.target.id === 'menu-scrim') setMenu(false);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
 function layout(view, version) {
   const shell = $('#shell'), home = view === 'home' || view === '';
   const showLeft = !!me, showRight = !!me && home;
+  // Phones and tablets hide the sidebar; the ☰ button opens it as a panel, and any navigation closes it.
+  setMenu(false); if ($('#menu-btn')) $('#menu-btn').hidden = !showLeft;
   shell.className = 'shell' + (showLeft ? ' with-left' : '') + (showRight ? ' with-right' : '') + (!me && home && !DEWEB ? ' landing' : '');
   $('#leftbar').innerHTML = showLeft ? leftbarHTML() : '';
   $('#rightbar').innerHTML = '';
